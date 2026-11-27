@@ -36,7 +36,7 @@ export default function VistaTrios({ desde, hasta, data, equipo, onHistorial }) 
         </div>
       </section>
 
-      <TrioRendimiento desde={desde} hasta={hasta} equipo={equipo?.nombre} />
+      <TrioRendimiento desde={desde} hasta={hasta} equipo={equipo?.nombre} porEquipo={data?.porEquipo || []} />
 
       <section className="an-card">
         <span>Paradas por Trío</span>

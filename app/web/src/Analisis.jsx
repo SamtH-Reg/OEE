@@ -3,6 +3,7 @@ import { api } from './api';
 import EditarParada from './EditarParada';
 import TrioRendimiento from './TrioRendimiento';
 import VistaTrios from './VistaTrios';
+import ImportarParadas from './ImportarParadas';
 
 // Panel de análisis de paradas: resumen ejecutivo, Pareto por causa, por equipo,
 // por línea, por día y turno, más el historial de cada equipo con la acción
@@ -41,6 +42,7 @@ export default function Analisis({ onClose }) {
   const [linea, setLinea] = useState('');
   const [equipo, setEquipo] = useState(null);      // { id, nombre }
   const [vista, setVista] = useState('paradas');   // 'paradas' | 'trios'
+  const [importando, setImportando] = useState(false);
   const [data, setData] = useState(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState(null);
@@ -203,6 +205,7 @@ export default function Analisis({ onClose }) {
               Quitar simulación ({data.resumen.simuladas})
             </button>
           )}
+          <button className="ghost" onClick={() => setImportando(true)}>Importar PDF / CSV</button>
           <button className="ghost" onClick={exportarCSV} disabled={!data}>Exportar CSV</button>
           <button className="ghost" onClick={() => window.print()} disabled={!data}>Imprimir / PDF</button>
           <button className="x" onClick={onClose} aria-label="Cerrar">✕</button>
@@ -231,9 +234,6 @@ export default function Analisis({ onClose }) {
       <div className="an-tabs">
         <button className={vista === 'paradas' ? 'on' : ''} onClick={() => setVista('paradas')}>Paradas</button>
         <button className={vista === 'trios' ? 'on' : ''} onClick={() => setVista('trios')}>Tríos · despieladoras</button>
-        {equipo && (
-          <button className="chip on" onClick={() => setEquipo(null)}>Equipo: {equipo.nombre} ✕</button>
-        )}
       </div>
 
       {error && <div className="aviso error">{error}</div>}
@@ -446,9 +446,22 @@ export default function Analisis({ onClose }) {
                   <tr><td colSpan="8" className="an-dim">Sin paradas en el rango elegido.</td></tr>
                 )}
               </tbody>
+              {data.historial.length > 0 && (
+                <tfoot>
+                  <tr>
+                    <td colSpan="5"><b>Acumulado</b> · {data.historial.length} registro{data.historial.length === 1 ? '' : 's'}</td>
+                    <td><b>{data.historial.reduce((s, p) => s + Number(p.minutos || 0), 0)}</b></td>
+                    <td colSpan="2" className="an-dim">min en total</td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </section>
         </>
+      )}
+
+      {importando && (
+        <ImportarParadas onClose={() => setImportando(false)} onSaved={cargar} />
       )}
 
       {editando && (

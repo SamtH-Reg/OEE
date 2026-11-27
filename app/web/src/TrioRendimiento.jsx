@@ -2,6 +2,11 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 
 const n1 = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmt = (m) => {
+  const min = Math.max(0, Math.round(m || 0));
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+};
 
 // mini gráfico de líneas con la meta
 function SerieTrio({ serie, meta }) {
@@ -29,7 +34,7 @@ function SerieTrio({ serie, meta }) {
 
 // Rendimiento de las despieladoras Trío (sale del muestreo de la app UPM):
 // rendimiento = filete sin piel / filete con piel, ponderado por peso.
-export default function TrioRendimiento({ desde, hasta, equipo }) {
+export default function TrioRendimiento({ desde, hasta, equipo, porEquipo = [] }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -53,20 +58,25 @@ export default function TrioRendimiento({ desde, hasta, equipo }) {
   }
 
   const meta = data.meta?.rend ?? 85;
+  const todas = [...(data.maquinas || [])];
   // si el informe está filtrado por un equipo, se muestran sólo sus lecturas
   const nEquipo = /TRIO\s*(\d)/i.exec(String(equipo || ''))?.[1];
   const solo = nEquipo ? Number(nEquipo) : null;
-  const todas = [...(data.maquinas || [])];
-  const filas = solo
-    ? todas.filter(f => Number(f.maquina) === solo)
-    : [...todas, ...(data.total ? [{ maquina: 'Total', ...data.total }] : [])];
   const maquina = solo ? todas.find(f => Number(f.maquina) === solo) : null;
-  // cuando está filtrado, la nota y el conteo hablan de ese equipo
   const ref = solo ? maquina : data.total;
-  const max = Math.max(meta + 5, ...filas.map(f => f.rend || 0), ...filas.map(f => f.optimo || 0));
+  const filas = solo ? (maquina ? [maquina] : []) : [...todas, ...(data.total ? [{ maquina: 'Total', ...data.total }] : [])];
+
+  // paradas acumuladas por equipo (vienen del informe de paradas)
+  const paradasDe = (n) => porEquipo.find(e => new RegExp(`TRIO\\s*${n}\\b`, 'i').test(e.nombre)) || null;
+
+  const valores = todas.map(f => f.rend).filter(v => v != null);
+  const promedio = valores.length ? valores.reduce((s, v) => s + v, 0) / valores.length : null;
+  const mejor = todas.reduce((a, b) => ((b.rend ?? -1) > (a.rend ?? -1) ? b : a), todas[0] || {});
+  const dif = (a, b) => (a == null || b == null ? '—' : `${a - b >= 0 ? '+' : '−'}${n1.format(Math.abs(a - b))} pp`);
 
   const pct = (v) => (v == null ? '—' : `${n1.format(v)}%`);
   const brecha = (v) => (v == null ? '—' : `${v - meta >= 0 ? '+' : '−'}${n1.format(Math.abs(v - meta))}`);
+  const max = Math.max(meta + 5, ...filas.map(f => f.rend || 0), ...filas.map(f => f.optimo || 0));
 
   return (
     <section className="an-card an-trio">
@@ -75,6 +85,33 @@ export default function TrioRendimiento({ desde, hasta, equipo }) {
         {data.rango?.desde} a {data.rango?.hasta} · {ref?.n || 0} muestras · meta {meta}%
         {solo ? ` · sólo ${/TRIO\s*\d/i.exec(String(equipo))?.[0]?.toUpperCase() || ''}` : ''}
       </small>
+
+      {/* cuando se mira un equipo: cómo está respecto de los otros */}
+      {solo && maquina && (
+        <div className="tr-comp">
+          <div className="tr-comp-linea">
+            <b>{`Trío ${solo}`}</b> va en <b className={maquina.rend >= meta ? 'tr-ok' : 'tr-mal'}>{pct(maquina.rend)}</b> acumulado
+            {mejor?.maquina && Number(mejor.maquina) !== solo ? ` · ${dif(maquina.rend, mejor.rend)} vs el mejor (Trío ${mejor.maquina}, ${pct(mejor.rend)})` : ' · es el mejor de los cuatro'}
+            {promedio != null ? ` · ${dif(maquina.rend, promedio)} vs el promedio (${pct(promedio)})` : ''}.
+          </div>
+          <div className="tr-comp-barras">
+            {todas.map(f => {
+              const esEsta = Number(f.maquina) === solo;
+              const ancho = f.rend == null ? 0 : Math.max(0, Math.min(100, (f.rend / Math.max(meta + 5, ...valores)) * 100));
+              return (
+                <div className={`tr-comp-fila ${esEsta ? 'sel' : ''}`} key={f.maquina}>
+                  <span>Trío {f.maquina}</span>
+                  <div className="tr-track">
+                    <div className={`tr-barra ${f.rend >= meta ? 'ok' : 'baja'}`} style={{ width: `${ancho}%` }} />
+                    <i className="tr-meta" style={{ left: `${(meta / Math.max(meta + 5, ...valores)) * 100}%` }} />
+                  </div>
+                  <b>{pct(f.rend)}</b>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {maquina && (maquina.serie || []).length > 1 && (
         <div className="tr-serie-caja">
@@ -109,29 +146,51 @@ export default function TrioRendimiento({ desde, hasta, equipo }) {
           <tr>
             <th>Equipo</th><th>Muestras</th><th>Día</th><th>Acumulado</th>
             <th>Óptimo</th><th>Brecha día</th><th>Restos piel</th><th>Cola</th>
+            <th>Paradas</th><th>Tiempo</th>
           </tr>
         </thead>
         <tbody>
-          {filas.map(f => (
-            <tr key={f.maquina}>
-              <td>{f.maquina === 'Total' ? <b>Total</b> : `Trío ${f.maquina}`}</td>
-              <td>{f.n}</td>
-              <td>{pct(f.dia)}</td>
-              <td><b>{pct(f.rend)}</b></td>
-              <td className="an-dim">{pct(f.optimo)}</td>
-              <td className={f.dia != null && f.dia >= meta ? 'tr-ok' : 'tr-mal'}>{brecha(f.dia)}</td>
-              <td className={f.restos != null && f.restos > (data.meta?.restos ?? 10) ? 'tr-mal' : 'tr-ok'}>{pct(f.restos)}</td>
-              <td className={f.cola != null && f.cola > (data.meta?.cola ?? 20) ? 'tr-mal' : 'tr-ok'}>{pct(f.cola)}</td>
-            </tr>
-          ))}
+          {filas.map(f => {
+            const p = f.maquina === 'Total' ? null : paradasDe(f.maquina);
+            const todasP = f.maquina === 'Total'
+              ? porEquipo.filter(e => /TRIO/i.test(e.nombre))
+              : null;
+            const nParadas = f.maquina === 'Total'
+              ? todasP.reduce((s, e) => s + e.paradas, 0)
+              : (p?.paradas ?? 0);
+            const minParadas = f.maquina === 'Total'
+              ? todasP.reduce((s, e) => s + e.minutos, 0)
+              : (p?.minutos ?? 0);
+            return (
+              <tr key={f.maquina}>
+                <td>{f.maquina === 'Total' ? <b>Total</b> : `Trío ${f.maquina}`}</td>
+                <td>{f.n}</td>
+                <td>{pct(f.dia)}</td>
+                <td><b>{pct(f.rend)}</b></td>
+                <td className="an-dim">{pct(f.optimo)}</td>
+                <td className={f.dia != null && f.dia >= meta ? 'tr-ok' : 'tr-mal'}>{brecha(f.dia)}</td>
+                <td className={f.restos != null && f.restos > (data.meta?.restos ?? 10) ? 'tr-mal' : 'tr-ok'}>{pct(f.restos)}</td>
+                <td className={f.cola != null && f.cola > (data.meta?.cola ?? 20) ? 'tr-mal' : 'tr-ok'}>{pct(f.cola)}</td>
+                <td>{nParadas}</td>
+                <td className="an-dim">{minParadas ? fmt(minParadas) : '—'}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+
+      {solo && maquina && (
+        <p className="an-nota">
+          <b>Acumulado de {`Trío ${solo}`}:</b> {pct(maquina.rend)} de rendimiento en {maquina.n} muestras
+          {paradasDe(solo) ? ` · ${paradasDe(solo).paradas} parada${paradasDe(solo).paradas === 1 ? '' : 's'} por ${fmt(paradasDe(solo).minutos)} en el período` : ''}.
+        </p>
+      )}
 
       <p className="an-nota">
         <b>Nota:</b> la barra es el rendimiento acumulado, la línea roja la meta ({meta}%) y el punto el óptimo
         (promedio del 25% de las mejores muestras). Los defectos son los <b>restos de piel</b> y la <b>cola</b>
-        (corte compacto vs. separado): van en {pct(ref?.restos)} y {pct(ref?.cola)}, por encima
-        de la meta de ≤{data.meta?.restos ?? 10}% y ≤{data.meta?.cola ?? 20}%.
+        (corte compacto vs. separado): van en {pct(ref?.restos)} y {pct(ref?.cola)}, por encima de la meta
+        de ≤{data.meta?.restos ?? 10}% y ≤{data.meta?.cola ?? 20}%.
       </p>
     </section>
   );
