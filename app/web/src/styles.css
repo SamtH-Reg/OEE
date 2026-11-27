@@ -1763,3 +1763,13 @@ header{padding-top:env(safe-area-inset-top, 0px)}
 .tr-serie-punto{fill:#17324D}
 .tr-serie-meta{stroke:#C0392B;stroke-width:1.5;stroke-dasharray:4 3}
 .tr-serie-lbl{font-size:9px;fill:#C0392B}
+
+/* pestañas del análisis */
+.an-tabs{display:flex;gap:8px;align-items:center;margin:12px 0 4px;flex-wrap:wrap}
+.an-tabs > button{
+  height:40px;padding:0 16px;border-radius:11px;border:1px solid var(--line2);
+  background:#fff;color:var(--ink);font:600 13.5px inherit;cursor:pointer
+}
+.an-tabs > button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.an-tabs .chip.on{margin-left:auto}
+@media (pointer:coarse){ .an-tabs > button{height:46px;font-size:14.5px} }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import EditarParada from './EditarParada';
 import TrioRendimiento from './TrioRendimiento';
+import VistaTrios from './VistaTrios';
 
 // Panel de análisis de paradas: resumen ejecutivo, Pareto por causa, por equipo,
 // por línea, por día y turno, más el historial de cada equipo con la acción
@@ -39,6 +40,7 @@ export default function Analisis({ onClose }) {
   const [hasta, setHasta] = useState(hoy);
   const [linea, setLinea] = useState('');
   const [equipo, setEquipo] = useState(null);      // { id, nombre }
+  const [vista, setVista] = useState('paradas');   // 'paradas' | 'trios'
   const [data, setData] = useState(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState(null);
@@ -226,11 +228,24 @@ export default function Analisis({ onClose }) {
         </div>
       </div>
 
+      <div className="an-tabs">
+        <button className={vista === 'paradas' ? 'on' : ''} onClick={() => setVista('paradas')}>Paradas</button>
+        <button className={vista === 'trios' ? 'on' : ''} onClick={() => setVista('trios')}>Tríos · despieladoras</button>
+        {equipo && (
+          <button className="chip on" onClick={() => setEquipo(null)}>Equipo: {equipo.nombre} ✕</button>
+        )}
+      </div>
+
       {error && <div className="aviso error">{error}</div>}
       {avisoSim && <div className="aviso">{avisoSim}</div>}
       {cargando && !data && <div className="an-cargando">Cargando análisis…</div>}
 
-      {data && (
+      {vista === 'trios' && (
+        <VistaTrios desde={desde} hasta={hasta} data={data} equipo={equipo}
+                    onHistorial={e => { setEquipo(e); setVista('paradas'); }} />
+      )}
+
+      {data && vista === 'paradas' && (
         <>
           <section className="an-card an-resumen">
             <span>Resumen ejecutivo</span>
@@ -356,8 +371,6 @@ export default function Analisis({ onClose }) {
                 </tbody>
               </table>
             </section>
-
-            <TrioRendimiento desde={desde} hasta={hasta} equipo={equipo?.nombre} />
 
             <section className="an-card an-dias">
               <span>Tendencia por día</span>
