@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
+import EditarParada from './EditarParada';
 
 // Panel de análisis de paradas: resumen ejecutivo, Pareto por causa, por equipo,
 // por línea, por día y turno, más el historial de cada equipo con la acción
@@ -41,6 +42,7 @@ export default function Analisis({ onClose }) {
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState(null);
   const [anotando, setAnotando] = useState(null);  // parada donde se anota
+  const [editando, setEditando] = useState(null);  // parada a corregir o eliminar
   const [form, setForm] = useState({ tipo: 'reparacion', detalle: '', responsable: '' });
   const [guardando, setGuardando] = useState(false);
   const [avisoSim, setAvisoSim] = useState(null);
@@ -404,10 +406,14 @@ export default function Analisis({ onClose }) {
                           </div>
                         ))}
                     </td>
-                    <td>
+                    <td className="an-acciones-celda">
                       <button className="an-btn" onClick={() => { setAnotando(p); setForm({ tipo: 'reparacion', detalle: '', responsable: '' }); }}>
                         ＋ anotar
                       </button>
+                      <button className="an-btn icono" title="Corregir hora o causa"
+                              onClick={() => setEditando(p)}>✎</button>
+                      <button className="an-btn icono peligro" title="Eliminar (deja de contar en los informes)"
+                              onClick={() => setEditando(p)}>✕</button>
                     </td>
                   </tr>
                 ))}
@@ -418,6 +424,12 @@ export default function Analisis({ onClose }) {
             </table>
           </section>
         </>
+      )}
+
+      {editando && (
+        <EditarParada parada={editando}
+                      onClose={() => setEditando(null)}
+                      onSaved={cargar} />
       )}
 
       {anotando && (

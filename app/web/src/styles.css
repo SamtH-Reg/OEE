@@ -1730,3 +1730,9 @@ header{padding-top:env(safe-area-inset-top, 0px)}
 }
 .lp-add:hover{filter:brightness(1.06)}
 @media (pointer:coarse){ .lp-add{height:44px;font-size:14px} .ln-timeline{height:44px} }
+
+/* acciones del historial del análisis */
+.an-acciones-celda{white-space:nowrap}
+.an-btn.icono{width:34px;height:30px;padding:0;margin-left:4px;font-size:13px}
+.an-btn.icono.peligro{color:#A82C2C;border-color:#EFCBC7}
+@media (pointer:coarse){ .an-btn.icono{width:44px;height:38px;font-size:16px} }
