@@ -39,6 +39,8 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   const historial = data?.historial || [];
 
   const peorEquipo = [...porEquipo].sort((a, b) => (b.paradas - a.paradas) || (b.minutos - a.minutos))[0] || null;
+  const peorLinea = [...porLinea].sort((a, b) => b.minutos - a.minutos)[0] || null;
+  const peorTurno = [...porTurno].sort((a, b) => b.minutos - a.minutos)[0] || null;
   const maxCausa = Math.max(1, ...porCausa.map(c => c.minutos));
   const maxEquipo = Math.max(1, ...porEquipo.map(e => e.minutos));
   const maxDia = Math.max(1, ...dias.map(d => d.minutos));
@@ -139,6 +141,11 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
       <section className="pdf-seccion dos">
         <div>
           <h2>Por equipo</h2>
+          {peorEquipo && (
+            <p className="pdf-destacado">
+              Más afectado: <b>{peorEquipo.nombre}</b> · {peorEquipo.paradas} paradas · {fmtMin(peorEquipo.minutos)}
+            </p>
+          )}
           {porEquipo.length ? (
             <table className="pdf-tabla">
               <thead><tr><th>Equipo</th><th>Paradas</th><th>Tiempo</th><th>Causa principal</th></tr></thead>
@@ -146,7 +153,7 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
                 {porEquipo.slice(0, 12).map(e => {
                   const causa = (data?.causaPorEquipo || []).find(c => c.maquina_id === e.maquina_id);
                   return (
-                    <tr key={e.maquina_id}>
+                    <tr key={e.maquina_id} className={peorEquipo && e.maquina_id === peorEquipo.maquina_id ? 'pdf-top' : ''}>
                       <td>{e.nombre}</td><td>{e.paradas}</td>
                       <td>{fmtMin(e.minutos)}</td>
                       <td>{causa ? `${causa.causa} (${fmtMin(causa.minutos)})` : '—'}</td>
@@ -159,11 +166,18 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
         </div>
         <div>
           <h2>Por línea y turno</h2>
+          {peorLinea && (
+            <p className="pdf-destacado">
+              Línea más afectada: <b>{peorLinea.nombre}</b> · {peorLinea.paradas} paradas · {fmtMin(peorLinea.minutos)}
+            </p>
+          )}
           <table className="pdf-tabla">
             <thead><tr><th>Línea</th><th>Paradas</th><th>Tiempo</th></tr></thead>
             <tbody>
               {porLinea.map(l => (
-                <tr key={String(l.linea_id)}><td>{l.nombre}</td><td>{l.paradas}</td><td>{fmtMin(l.minutos)}</td></tr>
+                <tr key={String(l.linea_id)} className={peorLinea && l.linea_id === peorLinea.linea_id ? 'pdf-top' : ''}>
+                  <td>{l.nombre}</td><td>{l.paradas}</td><td>{fmtMin(l.minutos)}</td>
+                </tr>
               ))}
               {!porLinea.length && <tr><td colSpan="3">—</td></tr>}
             </tbody>
@@ -172,7 +186,9 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
             <thead><tr><th>Turno</th><th>Paradas</th><th>Tiempo</th></tr></thead>
             <tbody>
               {porTurno.map(t => (
-                <tr key={t.turno}><td>{t.turno}</td><td>{t.paradas}</td><td>{fmtMin(t.minutos)}</td></tr>
+                <tr key={t.turno} className={peorTurno && t.turno === peorTurno.turno ? 'pdf-top' : ''}>
+                  <td>{t.turno}</td><td>{t.paradas}</td><td>{fmtMin(t.minutos)}</td>
+                </tr>
               ))}
               {!porTurno.length && <tr><td colSpan="3">—</td></tr>}
             </tbody>
