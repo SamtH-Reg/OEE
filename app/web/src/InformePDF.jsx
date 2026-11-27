@@ -83,7 +83,13 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
 
       {/* rendimiento de las despieladoras */}
       <section className="pdf-seccion">
-        <h2>Rendimiento de las despieladoras</h2>
+        <h2>
+          Rendimiento de las despieladoras
+          <span className="pdf-h2-dato">
+            meta {meta}%
+            {trio?.total ? ` · acumulado ${n1(trio.total.rend)} · ${trio.total.n} muestras` : ''}
+          </span>
+        </h2>
         {trio?.ok ? (
           <>
             <Barras

@@ -1895,3 +1895,6 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .pdf-tabla th{background:#E7EDF3;color:#16263a;border-bottom:2px solid #17324D}
 .pdf-destacado{margin:0 0 4px;font-size:9.5px;color:#16263a;background:#EAF3EE;border-left:3px solid #149553;padding:4px 7px;border-radius:0 5px 5px 0}
 .pdf-tabla tr.pdf-top td{background:#FDF6E3;font-weight:600}
+
+/* dato al costado del título de la sección */
+.pdf-h2-dato{margin-left:8px;font-weight:600;font-size:9px;color:#5b6a7d;text-transform:none;letter-spacing:0}
