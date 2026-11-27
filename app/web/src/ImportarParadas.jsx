@@ -135,8 +135,19 @@ export default function ImportarParadas({ onClose, onSaved }) {
     setGuardando(true); setError(null);
     try {
       const buenas = filas.filter(f => f.equipo && f.causa_id);
+      // si el papel trae un Trío que no existe en equipos, se crea en el área de los Trío
+      const areaTrio = equipos[0]?.area_id || maquinas[0]?.area_id;
       for (const f of buenas) {
-        const maquina = equipos.find(m => Number(m.nombre_corto.replace(/\D+/g, '')) === f.equipo);
+        let maquina = equipos.find(m => Number(m.nombre_corto.replace(/\D+/g, '')) === f.equipo);
+        if (!maquina && areaTrio) {
+          const creada = await api.crearMaquina({
+            area_id: areaTrio, nombre: `TRIO ${f.equipo}`, nombre_corto: `TRIO ${f.equipo}`
+          });
+          if (creada?.id) {
+            maquina = { ...creada, area_id: areaTrio, nombre_corto: `TRIO ${f.equipo}` };
+            setMaquinas(prev => [...prev, maquina]);
+          }
+        }
         if (!maquina) continue;
         await api.crearParada({
           maquina_id: maquina.id,
@@ -178,6 +189,9 @@ export default function ImportarParadas({ onClose, onSaved }) {
             <p className="an-dim">
               {filas.length} renglones leídos · {listas.length} listos para cargar
               {filas.length > listas.length ? ' (los que no tienen equipo o causa quedan fuera)' : ''}
+              {filas.some(f => f.equipo && !equipos.some(m => Number(m.nombre_corto.replace(/\D+/g, '')) === f.equipo))
+                ? ' · los Tríos que faltan se crean en Equipos'
+                : ''}
             </p>
             <div className="an-importar-lista">
               <table className="an-tabla compacta">

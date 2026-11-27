@@ -1795,3 +1795,13 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
   font:13px/1.4 ui-monospace,monospace;color:var(--ink);resize:vertical
 }
 .an-importar-lista{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin:8px 0}
+
+/* KPIs compactos (pestaña Tríos) y tabla de acumulados */
+.an-resumen-h{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.an-resumen-h > span{font-weight:700;font-size:13px;letter-spacing:.02em}
+.an-kpis.chico{margin:0;gap:8px;flex:1;justify-content:flex-end}
+.an-kpis.chico .an-kpi{padding:6px 10px;border-radius:9px;display:flex;align-items:baseline;gap:6px}
+.an-kpis.chico .an-kpi b{font-size:15px;letter-spacing:-.2px}
+.an-kpis.chico .an-kpi small{font-size:10.5px}
+.an-trios-tabla tfoot td{border-top:2px solid var(--line2);padding-top:8px}
+.an-trios-tabla tr.an-dim{opacity:.55}

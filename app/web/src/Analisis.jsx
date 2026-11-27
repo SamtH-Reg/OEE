@@ -242,7 +242,8 @@ export default function Analisis({ onClose }) {
 
       {vista === 'trios' && (
         <VistaTrios desde={desde} hasta={hasta} data={data} equipo={equipo}
-                    onHistorial={e => { setEquipo(e); setVista('paradas'); }} />
+                    onHistorial={e => { setEquipo(e); setVista('paradas'); }}
+                    onRango30={() => rangoRapido(30)} />
       )}
 
       {data && vista === 'paradas' && (

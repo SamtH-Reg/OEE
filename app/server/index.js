@@ -1665,8 +1665,16 @@ app.post('/api/paradas/manual', async (req, reply) => {
 
     let turnoId = b.turno_id ? Number(b.turno_id) : null;
     if (!turnoId) {
-      const t = await q('select fn_turno_para(now()) as id');
+      // el turno es el del día de la parada (importa para lo que pasó días atrás)
+      const t = await q('select fn_turno_para($1::timestamptz) as id', [inicio.toISOString()]);
       turnoId = t.rows[0]?.id || null;
+      if (!turnoId) {
+        const nuevo = await q(`insert into turnos (fecha, nombre, hora_inicio, hora_fin, cerrado, supervisor)
+                               values (($1::timestamptz at time zone 'America/Santiago')::date,
+                                       'Día', '08:00', '20:00', true, 'importado')
+                               returning id`, [inicio.toISOString()]);
+        turnoId = nuevo.rows[0]?.id || null;
+      }
     }
     let linea = b.linea_id ? Number(b.linea_id) : null;
     if (!linea) {
