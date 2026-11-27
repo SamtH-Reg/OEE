@@ -1809,6 +1809,9 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 /* versión imprimible: sólo esto sale en el PDF */
 .an-print{display:none}
 @media print{
+  body *{visibility:hidden !important}
+  .an-print,.an-print *{visibility:visible !important}
+  .an-print{position:absolute;left:0;top:0;width:100%}
   .analisis > *:not(.an-print){display:none !important}
   .an-print{display:block !important;padding:0}
   .an-print h1{font-size:20px;margin:0 0 2px}

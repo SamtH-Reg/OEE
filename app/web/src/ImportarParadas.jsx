@@ -100,7 +100,8 @@ function interpretar(texto, causas) {
       });
     }
   }
-  return filas;
+  // sólo los renglones que traen un equipo: los títulos del informe quedan afuera
+  return filas.filter(f => f.equipo);
 }
 
 export default function ImportarParadas({ onClose, onSaved }) {
