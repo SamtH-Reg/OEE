@@ -46,6 +46,7 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   return (
     <div className="an-print">
       <header className="pdf-head">
+        <div className="pdf-logo">Tablero de Planta</div>
         <h1>Rendimiento Trio y detenciones de equipo</h1>
         <p className="pdf-sub">
           {dia(new Date(`${desde}T12:00:00`))} – {dia(new Date(`${hasta}T12:00:00`))}
@@ -58,12 +59,17 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
       <section className="pdf-seccion">
         <h2>Resumen</h2>
         <div className="pdf-kpis">
-          <div><b>{r ? fmtMin(r.minutos) : '—'}</b><span>tiempo perdido</span></div>
-          <div><b>{r?.paradas ?? '—'}</b><span>paradas</span></div>
-          <div><b>{r?.equipos ?? '—'}</b><span>equipos afectados</span></div>
-          <div><b>{r ? fmtMin(r.peor) : '—'}</b><span>parada más larga</span></div>
-          <div><b>{r?.abiertas ?? 0}</b><span>abiertas ahora</span></div>
-          <div><b>{trio?.total ? n1(trio.total.rend) : '—'}</b><span>rendimiento acumulado</span></div>
+          <div className="k-rojo"><b>{r ? fmtMin(r.minutos) : '—'}</b><span>tiempo perdido</span></div>
+          <div className="k-navy"><b>{r?.paradas ?? '—'}</b><span>paradas</span></div>
+          <div className="k-navy"><b>{r?.equipos ?? '—'}</b><span>equipos afectados</span></div>
+          <div className="k-ambar"><b>{r ? fmtMin(r.peor) : '—'}</b><span>parada más larga</span></div>
+          <div className={trio?.total && trio.total.rend >= meta ? 'k-verde' : 'k-rojo'}>
+            <b>{trio?.total ? n1(trio.total.rend) : '—'}</b><span>rendimiento acumulado</span>
+          </div>
+          <div className={trio?.total && trio.total.rend >= meta ? 'k-verde' : 'k-ambar'}>
+            <b>{trio?.total ? `${trio.total.rend - meta >= 0 ? '+' : '−'}${n1(Math.abs(trio.total.rend - meta)).replace('%','')} pp` : '—'}</b>
+            <span>brecha a la meta ({meta}%)</span>
+          </div>
         </div>
         <p className="pdf-texto">
           {porCausa[0]

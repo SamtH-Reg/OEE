@@ -1548,13 +1548,18 @@ app.get('/api/analisis/trio', async (req) => {
   const hasta = qs.hasta || new Date().toISOString().slice(0, 10);
   if (!poolUpm) return { ok: false, motivo: 'sin base de UPM configurada', maquinas: [] };
   try {
-    const r = await poolUpm.query(`
+    // la base de UPM puede estar dormida: se corta a los 6s y el informe sigue sin eso
+    const consulta = poolUpm.query(`
       select fecha::text as fecha, maquina,
              con_piel::float8 as con_piel, sin_piel::float8 as sin_piel,
              f_limpios, f_resto, c_compacta, c_separada
         from muestras_trio
        where fecha between $1 and $2
        order by fecha, maquina`, [desde, hasta]);
+    const r = await Promise.race([
+      consulta,
+      new Promise((_, rechazar) => setTimeout(() => rechazar(new Error('la base de UPM no respondió (timeout)')), 6000))
+    ]);
 
     const filas = r.rows;
     const deMaquina = (n) => filas.filter(f => Number(f.maquina) === n);

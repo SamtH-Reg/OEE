@@ -1339,10 +1339,13 @@ header{
 }
 
 @media print{
-  .an-filtros,.an-acciones,.an-btn,.an-link{display:none !important}
-  .analisis{position:static;padding:0;background:#fff}
-  .an-card{break-inside:avoid;box-shadow:none}
-  .an-grid{grid-template-columns:1fr 1fr}
+  /* el PDF es sólo el informe: nada de la app alrededor ni de la versión en pantalla */
+  html,body{background:#fff}
+  .app > header,.layout,.side,.stage,.an-filtros,.an-acciones,.an-btn,.an-link,.an-tabs,.confirma-capa,.ptirar{display:none !important}
+  .analisis{position:static;inset:auto;padding:0;background:#fff;overflow:visible}
+  .analisis > *:not(.an-print){display:none !important}
+  .an-print{display:block !important}
+  .an-print *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
 
 /* serie densa: 30 días entran sin scroll */
@@ -1856,3 +1859,37 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .pdf-dia span{font-size:8.5px;color:#555;margin-top:2px}
 @media print{ .pdf-*{print-color-adjust:exact;-webkit-print-color-adjust:exact} }
 .pdf-dia b{font-size:8.5px;color:#253544;font-weight:600;margin-bottom:1px}
+
+/* ---- diseño del informe PDF (color) ---- */
+.an-print{background:#fff;color:#16263a}
+.pdf-head{border-left:6px solid #149553;padding:2px 0 6px 10px;margin-bottom:10px}
+.pdf-logo{font-size:9.5px;letter-spacing:1.6px;text-transform:uppercase;color:#149553;font-weight:700}
+.pdf-head h1{font-size:20px;margin:2px 0 1px;color:#16263a}
+.pdf-sub{color:#5b6a7d;font-size:10.5px;margin:0}
+.pdf-seccion h2{
+  font-size:11.5px;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.06em;color:#16263a;
+  border-left:4px solid #2A8FA8;padding-left:7px
+}
+.pdf-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:4px 0 8px}
+.pdf-kpis > div{border-radius:8px;padding:7px 9px;color:#fff}
+.pdf-kpis b{display:block;font-size:15px;line-height:1.1}
+.pdf-kpis span{font-size:9px;opacity:.9}
+.k-rojo{background:#C0392B}
+.k-navy{background:#17324D}
+.k-ambar{background:#B9761A}
+.k-verde{background:#149553}
+.pdf-texto{font-size:10.5px;line-height:1.5;margin:0;background:#F4F7FA;border-left:3px solid #B9C6D4;padding:7px 9px;border-radius:0 6px 6px 0}
+.pdf-tabla{width:100%;border-collapse:collapse;font-size:10px}
+.pdf-tabla th{background:#17324D;color:#fff;font-weight:600;font-size:9.5px}
+.pdf-tabla th,.pdf-tabla td{border:1px solid #cfd6de;padding:3px 6px;text-align:left}
+.pdf-tabla tbody tr:nth-child(even){background:#F5F8FB}
+.pdf-tabla tfoot td{border-top:2px solid #17324D;background:#EAF1F6}
+.pdf-barra-track{height:13px;background:#E7EDF3;border-radius:4px}
+.pdf-barra-track > i{background:#2A8FA8}
+.pdf-barra-track > i.causa{background:#C0392B}
+.pdf-barra-track > i.total{background:#17324D}
+.pdf-barra-marca{width:2px;background:#E0A800}
+.pdf-dia-track > i{background:#2A8FA8}
+.pdf-dia b{color:#17324D}
+.pdf-nota{background:#FFF8E6;border-left:3px solid #E0A800;padding:5px 8px;border-radius:0 5px 5px 0;color:#6b5a20;font-size:9.5px}
+.pdf-nota.pie{background:none;border:0;color:#8a95a3;padding:6px 0 0}
