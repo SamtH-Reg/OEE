@@ -1580,7 +1580,19 @@ app.get('/api/analisis/trio', async (req) => {
       };
     };
 
-    const maquinas = [1, 2, 3, 4].map(n => ({ maquina: n, ...resumen(deMaquina(n)) }));
+    const serieDe = (muestras) => {
+      const dias = [...new Set(muestras.map(m => m.fecha))].sort();
+      return dias.map(d => {
+        const del = muestras.filter(m => m.fecha === d);
+        const con = del.reduce((s, m) => s + Number(m.con_piel || 0), 0);
+        const sin = del.reduce((s, m) => s + Number(m.sin_piel || 0), 0);
+        return { fecha: d, rend: pct(sin, con) };
+      });
+    };
+    const maquinas = [1, 2, 3, 4].map(n => {
+      const ms = deMaquina(n);
+      return { maquina: n, ...resumen(ms), serie: serieDe(ms) };
+    });
     const porFecha = [...new Set(filas.map(f => f.fecha))].sort();
     const serie = porFecha.map(dia => {
       const delDia = filas.filter(f => f.fecha === dia);

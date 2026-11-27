@@ -3,9 +3,33 @@ import { api } from './api';
 
 const n1 = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
+// mini gráfico de líneas con la meta
+function SerieTrio({ serie, meta }) {
+  const vals = serie.map(s => s.rend).filter(v => v != null);
+  if (!vals.length) return null;
+  const w = 620, h = 110, pad = 8;
+  const minY = Math.min(...vals, meta) - 2;
+  const maxY = Math.max(...vals, meta) + 2;
+  const x = (i) => pad + (i * (w - pad * 2)) / Math.max(1, serie.length - 1);
+  const y = (v) => h - pad - ((v - minY) / Math.max(0.01, maxY - minY)) * (h - pad * 2);
+  const puntos = serie.map((s, i) => (s.rend == null ? null : `${x(i)},${y(s.rend)}`)).filter(Boolean).join(' ');
+  return (
+    <svg className="tr-serie" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Rendimiento por muestreo">
+      <line x1={pad} x2={w - pad} y1={y(meta)} y2={y(meta)} className="tr-serie-meta" />
+      <text x={w - pad} y={y(meta) - 4} textAnchor="end" className="tr-serie-lbl">{n1.format(meta)}%</text>
+      <polyline points={puntos} className="tr-serie-linea" />
+      {serie.map((s, i) => (s.rend == null ? null : (
+        <circle key={s.fecha} cx={x(i)} cy={y(s.rend)} r="2.5" className="tr-serie-punto">
+          <title>{s.fecha} · {n1.format(s.rend)}%</title>
+        </circle>
+      )))}
+    </svg>
+  );
+}
+
 // Rendimiento de las despieladoras Trío (sale del muestreo de la app UPM):
 // rendimiento = filete sin piel / filete con piel, ponderado por peso.
-export default function TrioRendimiento({ desde, hasta }) {
+export default function TrioRendimiento({ desde, hasta, equipo }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -29,8 +53,16 @@ export default function TrioRendimiento({ desde, hasta }) {
   }
 
   const meta = data.meta?.rend ?? 85;
-  const filas = [...(data.maquinas || [])];
-  if (data.total) filas.push({ maquina: 'Total', ...data.total });
+  // si el informe está filtrado por un equipo, se muestran sólo sus lecturas
+  const nEquipo = /TRIO\s*(\d)/i.exec(String(equipo || ''))?.[1];
+  const solo = nEquipo ? Number(nEquipo) : null;
+  const todas = [...(data.maquinas || [])];
+  const filas = solo
+    ? todas.filter(f => Number(f.maquina) === solo)
+    : [...todas, ...(data.total ? [{ maquina: 'Total', ...data.total }] : [])];
+  const maquina = solo ? todas.find(f => Number(f.maquina) === solo) : null;
+  // cuando está filtrado, la nota y el conteo hablan de ese equipo
+  const ref = solo ? maquina : data.total;
   const max = Math.max(meta + 5, ...filas.map(f => f.rend || 0), ...filas.map(f => f.optimo || 0));
 
   const pct = (v) => (v == null ? '—' : `${n1.format(v)}%`);
@@ -40,8 +72,16 @@ export default function TrioRendimiento({ desde, hasta }) {
     <section className="an-card an-trio">
       <span>Rendimiento de los Trio · despieladoras</span>
       <small className="an-dim">
-        {data.rango?.desde} a {data.rango?.hasta} · {data.total?.n || 0} muestras · meta {meta}%
+        {data.rango?.desde} a {data.rango?.hasta} · {ref?.n || 0} muestras · meta {meta}%
+        {solo ? ` · sólo ${/TRIO\s*\d/i.exec(String(equipo))?.[0]?.toUpperCase() || ''}` : ''}
       </small>
+
+      {maquina && (maquina.serie || []).length > 1 && (
+        <div className="tr-serie-caja">
+          <span className="an-dim">Lecturas de rendimiento (cada muestreo del período)</span>
+          <SerieTrio serie={maquina.serie} meta={meta} />
+        </div>
+      )}
 
       <div className="tr-barras">
         {filas.map(f => {
@@ -90,7 +130,7 @@ export default function TrioRendimiento({ desde, hasta }) {
       <p className="an-nota">
         <b>Nota:</b> la barra es el rendimiento acumulado, la línea roja la meta ({meta}%) y el punto el óptimo
         (promedio del 25% de las mejores muestras). Los defectos son los <b>restos de piel</b> y la <b>cola</b>
-        (corte compacto vs. separado): van en {pct(data.total?.restos)} y {pct(data.total?.cola)}, por encima
+        (corte compacto vs. separado): van en {pct(ref?.restos)} y {pct(ref?.cola)}, por encima
         de la meta de ≤{data.meta?.restos ?? 10}% y ≤{data.meta?.cola ?? 20}%.
       </p>
     </section>

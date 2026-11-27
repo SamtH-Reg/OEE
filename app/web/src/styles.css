@@ -1755,3 +1755,11 @@ header{padding-top:env(safe-area-inset-top, 0px)}
 .tr-tabla td.tr-ok{color:#0C6B3F}
 .tr-tabla td.tr-mal{color:#A82C2C;font-weight:600}
 .an-nota{margin:10px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted)}
+
+/* serie de lecturas del equipo filtrado */
+.tr-serie-caja{margin:8px 0 4px}
+.tr-serie{width:100%;height:110px;display:block;margin-top:4px}
+.tr-serie-linea{fill:none;stroke:#2A8FA8;stroke-width:2}
+.tr-serie-punto{fill:#17324D}
+.tr-serie-meta{stroke:#C0392B;stroke-width:1.5;stroke-dasharray:4 3}
+.tr-serie-lbl{font-size:9px;fill:#C0392B}

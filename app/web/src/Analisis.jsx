@@ -289,6 +289,15 @@ export default function Analisis({ onClose }) {
 
             <section className="an-card">
               <span>Por equipo</span>
+              {equipo && data.porEquipo[0] && (
+                <p className="an-nota">
+                  <b>Acumulado de {data.porEquipo[0].nombre}:</b> {data.porEquipo[0].paradas} parada
+                  {data.porEquipo[0].paradas === 1 ? '' : 's'} · {fmt(data.porEquipo[0].minutos)}
+                  {data.porCausa[0] ? ` · ${Math.round(data.porCausa[0].pct)}% del tiempo por «${data.porCausa[0].causa}»` : ''}
+                  {data.porEquipo[0].ultima ? ` · última ${fechaHora(data.porEquipo[0].ultima)}` : ''}
+                  {' · el historial completo queda abajo.'}
+                </p>
+              )}
               {data.porEquipo.length === 0 && <p className="an-vacio">Sin paradas en el rango.</p>}
               <table className="an-tabla">
                 <thead>
@@ -348,7 +357,7 @@ export default function Analisis({ onClose }) {
               </table>
             </section>
 
-            <TrioRendimiento desde={desde} hasta={hasta} />
+            <TrioRendimiento desde={desde} hasta={hasta} equipo={equipo?.nombre} />
 
             <section className="an-card an-dias">
               <span>Tendencia por día</span>
