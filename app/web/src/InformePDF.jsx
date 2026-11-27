@@ -38,6 +38,7 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   const dias = data?.porDia || [];
   const historial = data?.historial || [];
 
+  const peorEquipo = [...porEquipo].sort((a, b) => (b.paradas - a.paradas) || (b.minutos - a.minutos))[0] || null;
   const maxCausa = Math.max(1, ...porCausa.map(c => c.minutos));
   const maxEquipo = Math.max(1, ...porEquipo.map(e => e.minutos));
   const maxDia = Math.max(1, ...dias.map(d => d.minutos));
@@ -59,17 +60,15 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
       <section className="pdf-seccion">
         <h2>Resumen</h2>
         <div className="pdf-kpis">
-          <div className="k-rojo"><b>{r ? fmtMin(r.minutos) : '—'}</b><span>tiempo perdido</span></div>
-          <div className="k-navy"><b>{r?.paradas ?? '—'}</b><span>paradas</span></div>
-          <div className="k-navy"><b>{r?.equipos ?? '—'}</b><span>equipos afectados</span></div>
-          <div className="k-ambar"><b>{r ? fmtMin(r.peor) : '—'}</b><span>parada más larga</span></div>
-          <div className={trio?.total && trio.total.rend >= meta ? 'k-verde' : 'k-rojo'}>
-            <b>{trio?.total ? n1(trio.total.rend) : '—'}</b><span>rendimiento acumulado</span>
+          <div><b>{r ? fmtMin(r.minutos) : '—'}</b><span>tiempo perdido</span></div>
+          <div><b>{r?.paradas ?? '—'}</b><span>paradas</span></div>
+          <div><b>{r?.equipos ?? '—'}</b><span>equipos afectados</span></div>
+          <div><b>{r ? fmtMin(r.peor) : '—'}</b><span>parada más larga</span></div>
+          <div className="k-ancho">
+            <b>{peorEquipo ? peorEquipo.nombre : '—'}</b>
+            <span>el que más problemas dio{peorEquipo ? ` · ${peorEquipo.paradas} paradas · ${fmtMin(peorEquipo.minutos)}` : ''}</span>
           </div>
-          <div className={trio?.total && trio.total.rend >= meta ? 'k-verde' : 'k-ambar'}>
-            <b>{trio?.total ? `${trio.total.rend - meta >= 0 ? '+' : '−'}${n1(Math.abs(trio.total.rend - meta)).replace('%','')} pp` : '—'}</b>
-            <span>brecha a la meta ({meta}%)</span>
-          </div>
+          <div><b>{trio?.total ? n1(trio.total.rend) : '—'}</b><span>rendimiento acumulado (meta {meta}%)</span></div>
         </div>
         <p className="pdf-texto">
           {porCausa[0]

@@ -40,9 +40,21 @@ export default function TrioRendimiento({ desde, hasta, equipo, porEquipo = [] }
 
   useEffect(() => {
     let vivo = true;
+    // si la base de UPM no contesta, se muestra el último dato bueno guardado
+    let cache = null;
+    try { cache = JSON.parse(localStorage.getItem('trio_cache') || 'null'); } catch { /* nada */ }
+    if (cache?.ok) setData(cache);
     api.trioRendimiento(desde, hasta)
-      .then(d => { if (vivo) setData(d); })
-      .catch(e => { if (vivo) setError(e.message); });
+      .then(d => {
+        if (!vivo) return;
+        if (d?.ok) {
+          setData(d);
+          try { localStorage.setItem('trio_cache', JSON.stringify(d)); } catch { /* nada */ }
+        } else if (!cache?.ok) {
+          setData(d);
+        }
+      })
+      .catch(() => { if (vivo && !cache?.ok) setData({ ok: false, motivo: 'la base de UPM no respondió', maquinas: [] }); });
     return () => { vivo = false; };
   }, [desde, hasta]);
 

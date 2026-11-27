@@ -78,7 +78,16 @@ export default function Analisis({ onClose }) {
   useEffect(() => { cargar(); }, [desde, hasta, linea, equipo]);
   useEffect(() => {
     let vivo = true;
-    api.trioRendimiento(desde, hasta).then(d => { if (vivo) setTrio(d); }).catch(() => {});
+    let cache = null;
+    try { cache = JSON.parse(localStorage.getItem('trio_cache') || 'null'); } catch { /* nada */ }
+    if (cache?.ok) setTrio(cache);
+    api.trioRendimiento(desde, hasta)
+      .then(d => {
+        if (!vivo) return;
+        if (d?.ok) { setTrio(d); try { localStorage.setItem('trio_cache', JSON.stringify(d)); } catch { /* nada */ } }
+        else if (!cache?.ok) setTrio(d);
+      })
+      .catch(() => {});
     return () => { vivo = false; };
   }, [desde, hasta]);
 

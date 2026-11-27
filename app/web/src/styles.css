@@ -1870,14 +1870,11 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
   font-size:11.5px;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.06em;color:#16263a;
   border-left:4px solid #2A8FA8;padding-left:7px
 }
-.pdf-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:4px 0 8px}
-.pdf-kpis > div{border-radius:8px;padding:7px 9px;color:#fff}
-.pdf-kpis b{display:block;font-size:15px;line-height:1.1}
-.pdf-kpis span{font-size:9px;opacity:.9}
-.k-rojo{background:#C0392B}
-.k-navy{background:#17324D}
-.k-ambar{background:#B9761A}
-.k-verde{background:#149553}
+.pdf-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:4px 0 8px}
+.pdf-kpis > div{border:1px solid #d7dde5;border-radius:6px;padding:5px 7px;background:#FBFCFD;color:#16263a}
+.pdf-kpis b{display:block;font-size:12px;line-height:1.15;letter-spacing:-.2px}
+.pdf-kpis span{font-size:8.5px;color:#6b7787;line-height:1.25;display:block;margin-top:1px}
+.k-rojo,.k-navy,.k-ambar,.k-verde{background:#FBFCFD;color:#16263a}
 .pdf-texto{font-size:10.5px;line-height:1.5;margin:0;background:#F4F7FA;border-left:3px solid #B9C6D4;padding:7px 9px;border-radius:0 6px 6px 0}
 .pdf-tabla{width:100%;border-collapse:collapse;font-size:10px}
 .pdf-tabla th{background:#17324D;color:#fff;font-weight:600;font-size:9.5px}
