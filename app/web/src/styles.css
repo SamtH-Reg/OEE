@@ -1822,3 +1822,36 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
   .an-print .an-tabla th,.an-print .an-tabla td{border:1px solid #ccc;padding:3px 6px;text-align:left}
   @page{margin:14mm}
 }
+
+/* ---- informe PDF (pantalla oculta, papel completo) ---- */
+.pdf-head h1{font-size:19px;margin:0 0 2px}
+.pdf-sub{color:#555;font-size:11.5px;margin:0 0 10px}
+.pdf-seccion{margin:0 0 12px;page-break-inside:avoid}
+.pdf-seccion.dos{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pdf-seccion h2{font-size:12.5px;margin:8px 0 5px;text-transform:uppercase;letter-spacing:.04em;color:#253544}
+.pdf-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:6px}
+.pdf-kpis > div{border:1px solid #d5dbe3;border-radius:6px;padding:5px 7px}
+.pdf-kpis b{display:block;font-size:14px}
+.pdf-kpis span{font-size:9.5px;color:#555}
+.pdf-texto{font-size:11px;line-height:1.5;margin:0}
+.pdf-barras{display:flex;flex-direction:column;gap:3px;margin:4px 0 6px}
+.pdf-barra{display:grid;grid-template-columns:130px 1fr 78px;align-items:center;gap:6px;font-size:10.5px}
+.pdf-barra-lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdf-barra-track{position:relative;height:12px;background:#EEF2F6;border-radius:3px}
+.pdf-barra-track > i{position:absolute;left:0;top:0;bottom:0;background:#2A8FA8;border-radius:3px}
+.pdf-barra-track > i.total{background:#17324D}
+.pdf-barra-track > i.causa{background:#D64545}
+.pdf-barra-marca{position:absolute;top:-2px;bottom:-2px;width:1.5px;background:#C0392B}
+.pdf-barra-val{text-align:right}
+.pdf-nota{font-size:10px;color:#555;margin:2px 0 6px;line-height:1.45}
+.pdf-nota.pie{margin-top:8px;color:#888}
+.pdf-tabla{width:100%;border-collapse:collapse;font-size:10.5px}
+.pdf-tabla th,.pdf-tabla td{border:1px solid #cfd6de;padding:2.5px 5px;text-align:left}
+.pdf-tabla thead th{background:#EEF2F6;font-size:10px}
+.pdf-tabla tfoot td{border-top:2px solid #9aa6b4}
+.pdf-dias{display:flex;align-items:flex-end;gap:4px;height:80px;border-bottom:1px solid #cfd6de;padding-bottom:2px}
+.pdf-dia{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.pdf-dia-track{width:100%;height:100%;display:flex;align-items:flex-end}
+.pdf-dia-track > i{width:100%;background:#2A8FA8;border-radius:2px 2px 0 0}
+.pdf-dia span{font-size:8.5px;color:#555;margin-top:2px}
+@media print{ .pdf-*{print-color-adjust:exact;-webkit-print-color-adjust:exact} }

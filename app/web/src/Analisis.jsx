@@ -4,6 +4,7 @@ import EditarParada from './EditarParada';
 import TrioRendimiento from './TrioRendimiento';
 import VistaTrios from './VistaTrios';
 import ImportarParadas from './ImportarParadas';
+import InformePDF from './InformePDF';
 
 // Panel de análisis de paradas: resumen ejecutivo, Pareto por causa, por equipo,
 // por línea, por día y turno, más el historial de cada equipo con la acción
@@ -469,45 +470,7 @@ export default function Analisis({ onClose }) {
       )}
 
       {/* --- esto es lo que sale en Imprimir / PDF --- */}
-      <div className="an-print">
-        <h1>Rendimiento Trio y detenciones de equipo</h1>
-        <p className="an-print-sub">
-          {dia(new Date(`${desde}T12:00:00`))} – {dia(new Date(`${hasta}T12:00:00`))}
-          {equipo ? ` · ${equipo.nombre}` : ' · todos los equipos'}
-        </p>
-
-        <h2>Rendimiento de las despieladoras</h2>
-        {trio?.ok ? (
-          <table className="an-tabla">
-            <thead>
-              <tr><th>Equipo</th><th>Muestras</th><th>Día</th><th>Acumulado</th><th>Óptimo</th><th>Restos piel</th><th>Cola</th></tr>
-            </thead>
-            <tbody>
-              {[...(trio.maquinas || []), ...(trio.total ? [{ maquina: 'Total', ...trio.total }] : [])].map(f => (
-                <tr key={f.maquina}>
-                  <td>{f.maquina === 'Total' ? 'Total' : `Trío ${f.maquina}`}</td>
-                  <td>{f.n}</td>
-                  <td>{f.dia == null ? '—' : `${n1(f.dia)}%`}</td>
-                  <td><b>{f.rend == null ? '—' : `${n1(f.rend)}%`}</b></td>
-                  <td>{f.optimo == null ? '—' : `${n1(f.optimo)}%`}</td>
-                  <td>{f.restos == null ? '—' : `${n1(f.restos)}%`}</td>
-                  <td>{f.cola == null ? '—' : `${n1(f.cola)}%`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : <p className="an-dim">Sin datos de despieladoras en el rango.</p>}
-
-        <h2>Detenciones de equipo</h2>
-        <ul className="an-print-lista">
-          {(data?.historial || []).map(p => (
-            <li key={p.id}>
-              {dia(p.hora_inicio)} {hhmm(p.hora_inicio)} · {p.maquina} · {p.causa} · {p.minutos} min
-            </li>
-          ))}
-          {!(data?.historial || []).length && <li>Sin detenciones en el rango.</li>}
-        </ul>
-      </div>
+      <InformePDF desde={desde} hasta={hasta} equipo={equipo} data={data} trio={trio} />
 
       {importando && (
         <ImportarParadas onClose={() => setImportando(false)} onSaved={cargar} />
