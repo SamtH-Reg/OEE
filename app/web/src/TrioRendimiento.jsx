@@ -68,7 +68,7 @@ export default function TrioRendimiento({ desde, hasta }) {
         <thead>
           <tr>
             <th>Equipo</th><th>Muestras</th><th>Día</th><th>Acumulado</th>
-            <th>Óptimo</th><th>Brecha</th><th>Restos piel</th><th>Cola</th>
+            <th>Óptimo</th><th>Brecha día</th><th>Restos piel</th><th>Cola</th>
           </tr>
         </thead>
         <tbody>
@@ -79,7 +79,7 @@ export default function TrioRendimiento({ desde, hasta }) {
               <td>{pct(f.dia)}</td>
               <td><b>{pct(f.rend)}</b></td>
               <td className="an-dim">{pct(f.optimo)}</td>
-              <td className={f.rend != null && f.rend >= meta ? 'tr-ok' : 'tr-mal'}>{brecha(f.rend)}</td>
+              <td className={f.dia != null && f.dia >= meta ? 'tr-ok' : 'tr-mal'}>{brecha(f.dia)}</td>
               <td className={f.restos != null && f.restos > (data.meta?.restos ?? 10) ? 'tr-mal' : 'tr-ok'}>{pct(f.restos)}</td>
               <td className={f.cola != null && f.cola > (data.meta?.cola ?? 20) ? 'tr-mal' : 'tr-ok'}>{pct(f.cola)}</td>
             </tr>
