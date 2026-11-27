@@ -109,6 +109,8 @@ export const api = {
     for (const [k, v] of Object.entries(p)) if (v) qs.set(k, v);
     return req('/api/analisis' + (qs.toString() ? '?' + qs.toString() : ''));
   },
+  // rendimiento de las despieladoras Trío (base de UPM)
+  trioRendimiento: (desde, hasta) => req(`/api/analisis/trio?desde=${desde}&hasta=${hasta}`),
   accionParada: (id, b) => req(`/api/paradas/${id}/acciones`, { method: 'POST', body: JSON.stringify(b) }),
   quitarSimulacion: () => req('/api/simulacion', { method: 'DELETE' }),
   historial: (q = '') => req('/api/historial' + q)

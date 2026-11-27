@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'react';
+import { api } from './api';
+
+const n1 = new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// Rendimiento de las despieladoras Trío (sale del muestreo de la app UPM):
+// rendimiento = filete sin piel / filete con piel, ponderado por peso.
+export default function TrioRendimiento({ desde, hasta }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let vivo = true;
+    api.trioRendimiento(desde, hasta)
+      .then(d => { if (vivo) setData(d); })
+      .catch(e => { if (vivo) setError(e.message); });
+    return () => { vivo = false; };
+  }, [desde, hasta]);
+
+  if (error) return (<section className="an-card"><span>Rendimiento de los Trio</span><p className="an-vacio">{error}</p></section>);
+  if (!data) return (<section className="an-card"><span>Rendimiento de los Trio</span><p className="an-vacio">Cargando…</p></section>);
+  if (!data.ok) {
+    return (
+      <section className="an-card">
+        <span>Rendimiento de los Trio</span>
+        <p className="an-vacio">Sin datos de despieladoras ({data.motivo || 'sin conexión'}).</p>
+      </section>
+    );
+  }
+
+  const meta = data.meta?.rend ?? 85;
+  const filas = [...(data.maquinas || [])];
+  if (data.total) filas.push({ maquina: 'Total', ...data.total });
+  const max = Math.max(meta + 5, ...filas.map(f => f.rend || 0), ...filas.map(f => f.optimo || 0));
+
+  const pct = (v) => (v == null ? '—' : `${n1.format(v)}%`);
+  const brecha = (v) => (v == null ? '—' : `${v - meta >= 0 ? '+' : '−'}${n1.format(Math.abs(v - meta))}`);
+
+  return (
+    <section className="an-card an-trio">
+      <span>Rendimiento de los Trio · despieladoras</span>
+      <small className="an-dim">
+        {data.rango?.desde} a {data.rango?.hasta} · {data.total?.n || 0} muestras · meta {meta}%
+      </small>
+
+      <div className="tr-barras">
+        {filas.map(f => {
+          const nombre = f.maquina === 'Total' ? 'Total' : `Trío ${f.maquina}`;
+          const valor = f.rend;
+          const ancho = valor == null ? 0 : Math.max(0, Math.min(100, (valor / max) * 100));
+          const marcaMeta = (meta / max) * 100;
+          const marcaOpt = f.optimo == null ? null : Math.max(0, Math.min(100, (f.optimo / max) * 100));
+          return (
+            <div className={`tr-fila ${f.maquina === 'Total' ? 'total' : ''}`} key={nombre}>
+              <span className="tr-nombre">{nombre}</span>
+              <div className="tr-track">
+                <div className={`tr-barra ${valor != null && valor >= meta ? 'ok' : 'baja'}`} style={{ width: `${ancho}%` }} />
+                <i className="tr-meta" style={{ left: `${marcaMeta}%` }} title={`Meta ${meta}%`} />
+                {marcaOpt != null && <i className="tr-opt" style={{ left: `${marcaOpt}%` }} title={`Óptimo ${pct(f.optimo)}`} />}
+              </div>
+              <span className={`tr-valor ${valor != null && valor >= meta ? 'ok' : 'baja'}`}>{pct(valor)}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      <table className="an-tabla compacta tr-tabla">
+        <thead>
+          <tr>
+            <th>Equipo</th><th>Muestras</th><th>Día</th><th>Acumulado</th>
+            <th>Óptimo</th><th>Brecha</th><th>Restos piel</th><th>Cola</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map(f => (
+            <tr key={f.maquina}>
+              <td>{f.maquina === 'Total' ? <b>Total</b> : `Trío ${f.maquina}`}</td>
+              <td>{f.n}</td>
+              <td>{pct(f.dia)}</td>
+              <td><b>{pct(f.rend)}</b></td>
+              <td className="an-dim">{pct(f.optimo)}</td>
+              <td className={f.rend != null && f.rend >= meta ? 'tr-ok' : 'tr-mal'}>{brecha(f.rend)}</td>
+              <td className={f.restos != null && f.restos > (data.meta?.restos ?? 10) ? 'tr-mal' : 'tr-ok'}>{pct(f.restos)}</td>
+              <td className={f.cola != null && f.cola > (data.meta?.cola ?? 20) ? 'tr-mal' : 'tr-ok'}>{pct(f.cola)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <p className="an-nota">
+        <b>Nota:</b> la barra es el rendimiento acumulado, la línea roja la meta ({meta}%) y el punto el óptimo
+        (promedio del 25% de las mejores muestras). Los defectos son los <b>restos de piel</b> y la <b>cola</b>
+        (corte compacto vs. separado): van en {pct(data.total?.restos)} y {pct(data.total?.cola)}, por encima
+        de la meta de ≤{data.meta?.restos ?? 10}% y ≤{data.meta?.cola ?? 20}%.
+      </p>
+    </section>
+  );
+}

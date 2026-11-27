@@ -1736,3 +1736,22 @@ header{padding-top:env(safe-area-inset-top, 0px)}
 .an-btn.icono{width:34px;height:30px;padding:0;margin-left:4px;font-size:13px}
 .an-btn.icono.peligro{color:#A82C2C;border-color:#EFCBC7}
 @media (pointer:coarse){ .an-btn.icono{width:44px;height:38px;font-size:16px} }
+
+/* ---- rendimiento de los Trío (despieladoras) ---- */
+.an-trio .tr-barras{margin:10px 0 12px;display:flex;flex-direction:column;gap:7px}
+.tr-fila{display:flex;align-items:center;gap:10px}
+.tr-nombre{flex:0 0 62px;font-size:12.5px;font-weight:600;color:var(--ink)}
+.tr-fila.total .tr-nombre{color:#17324D}
+.tr-track{position:relative;flex:1;height:20px;background:#EEF2F6;border-radius:6px}
+.tr-barra{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.tr-barra.ok{background:#2A8FA8}
+.tr-barra.baja{background:#D98A2B}
+.tr-fila.total .tr-barra.ok{background:#17324D}
+.tr-meta{position:absolute;top:-3px;bottom:-3px;width:2px;background:#C0392B}
+.tr-opt{position:absolute;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#17324D;opacity:.55}
+.tr-valor{flex:0 0 54px;text-align:right;font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.tr-valor.ok{color:#0C6B3F}
+.tr-valor.baja{color:#A85A12}
+.tr-tabla td.tr-ok{color:#0C6B3F}
+.tr-tabla td.tr-mal{color:#A82C2C;font-weight:600}
+.an-nota{margin:10px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted)}

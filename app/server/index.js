@@ -23,6 +23,15 @@ const pool = new pg.Pool({
   max: 5
 });
 
+// Base de la app UPM (muestreo de despieladoras Trío). Si no está configurada,
+// el informe funciona igual y simplemente no muestra el rendimiento.
+const UPM_URL = process.env.UPM_DATABASE_URL || null;
+const poolUpm = UPM_URL ? new pg.Pool({
+  connectionString: UPM_URL,
+  ssl: UPM_URL.includes('neon.tech') ? { rejectUnauthorized: false } : undefined,
+  max: 3
+}) : null;
+
 const app = Fastify({ logger: { level: 'warn' } });
 const q = (sql, params) => pool.query(sql, params);
 
@@ -1520,6 +1529,77 @@ app.get('/api/lineas/:id/turnos', async (req) => {
     lista.unshift({ ...hoy.rows[0], paradas: 0, minutos: 0 });
   }
   return { turnos: lista, actual: hoy.rows[0]?.id || null };
+});
+
+// ---- rendimiento de las despieladoras Trío (sale de la base de UPM) ----
+const TRIO_META = { rend: 85, restos: 10, cola: 20 };
+const pct = (a, b) => (b > 0 ? (a / b) * 100 : null);
+const media = (v) => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : null);
+
+app.get('/api/analisis/trio', async (req) => {
+  const qs = req.query || {};
+  const desde = qs.desde || new Date(new Date().setDate(1)).toISOString().slice(0, 10);
+  const hasta = qs.hasta || new Date().toISOString().slice(0, 10);
+  if (!poolUpm) return { ok: false, motivo: 'sin base de UPM configurada', maquinas: [] };
+  try {
+    const r = await poolUpm.query(`
+      select fecha::text as fecha, maquina,
+             con_piel::float8 as con_piel, sin_piel::float8 as sin_piel,
+             f_limpios, f_resto, c_compacta, c_separada
+        from muestras_trio
+       where fecha between $1 and $2
+       order by fecha, maquina`, [desde, hasta]);
+
+    const filas = r.rows;
+    const deMaquina = (n) => filas.filter(f => Number(f.maquina) === n);
+    const rendDe = (f) => (Number(f.con_piel) > 0 ? (Number(f.sin_piel) / Number(f.con_piel)) * 100 : null);
+
+    const resumen = (muestras) => {
+      if (!muestras.length) return { n: 0, rend: null, optimo: null, restos: null, cola: null, dia: null, ultima: null };
+      const con = muestras.reduce((s, m) => s + Number(m.con_piel || 0), 0);
+      const sin = muestras.reduce((s, m) => s + Number(m.sin_piel || 0), 0);
+      const fl = muestras.reduce((s, m) => s + Number(m.f_limpios || 0), 0);
+      const fr = muestras.reduce((s, m) => s + Number(m.f_resto || 0), 0);
+      const cc = muestras.reduce((s, m) => s + Number(m.c_compacta || 0), 0);
+      const cs = muestras.reduce((s, m) => s + Number(m.c_separada || 0), 0);
+      // óptimo: promedio del 25% de las muestras con mejor rendimiento
+      const rends = muestras.map(rendDe).filter(v => v !== null).sort((a, b) => b - a);
+      const k = Math.max(1, Math.round(rends.length * 0.25));
+      const ultima = muestras.reduce((mx, m) => (m.fecha > mx ? m.fecha : mx), muestras[0].fecha);
+      const delDia = muestras.filter(m => m.fecha === ultima);
+      const conDia = delDia.reduce((s, m) => s + Number(m.con_piel || 0), 0);
+      const sinDia = delDia.reduce((s, m) => s + Number(m.sin_piel || 0), 0);
+      return {
+        n: muestras.length,
+        rend: pct(sin, con),
+        optimo: media(rends.slice(0, k)),
+        restos: pct(fr, fl + fr),
+        cola: pct(cs, cc + cs),
+        dia: pct(sinDia, conDia),
+        ultima
+      };
+    };
+
+    const maquinas = [1, 2, 3, 4].map(n => ({ maquina: n, ...resumen(deMaquina(n)) }));
+    const porFecha = [...new Set(filas.map(f => f.fecha))].sort();
+    const serie = porFecha.map(dia => {
+      const delDia = filas.filter(f => f.fecha === dia);
+      const con = delDia.reduce((s, m) => s + Number(m.con_piel || 0), 0);
+      const sin = delDia.reduce((s, m) => s + Number(m.sin_piel || 0), 0);
+      return { fecha: dia, rend: pct(sin, con) };
+    });
+
+    return {
+      ok: true,
+      rango: { desde, hasta },
+      meta: TRIO_META,
+      maquinas,
+      total: resumen(filas),
+      serie
+    };
+  } catch (e) {
+    return { ok: false, motivo: e.message, maquinas: [] };
+  }
 });
 
 // ---- las fallas de una línea, para la línea de tiempo del tablero ----

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import EditarParada from './EditarParada';
+import TrioRendimiento from './TrioRendimiento';
 
 // Panel de análisis de paradas: resumen ejecutivo, Pareto por causa, por equipo,
 // por línea, por día y turno, más el historial de cada equipo con la acción
@@ -346,6 +347,8 @@ export default function Analisis({ onClose }) {
                 </tbody>
               </table>
             </section>
+
+            <TrioRendimiento desde={desde} hasta={hasta} />
 
             <section className="an-card an-dias">
               <span>Tendencia por día</span>
