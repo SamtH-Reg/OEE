@@ -196,54 +196,9 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
         </div>
       </section>
 
-      {/* tendencia por día */}
-      <section className="pdf-seccion">
-        <h2>Tendencia por día</h2>
-        {dias.length ? (
-          <div className="pdf-dias">
-            {dias.map(d => (
-              <div className="pdf-dia" key={d.dia} title={`${d.dia} · ${fmtMin(d.minutos)}`}>
-                <div className="pdf-dia-track">
-                  <i style={{ height: `${Math.max(2, (d.minutos / maxDia) * 100)}%` }} />
-                </div>
-                <b>{d.minutos}m</b>
-                <span>{d.dia.slice(8)}</span>
-              </div>
-            ))}
-          </div>
-        ) : <p className="pdf-nota">Sin paradas en el período.</p>}
-      </section>
-
-      {/* detenciones */}
-      <section className="pdf-seccion">
-        <h2>Detenciones de equipo</h2>
-        <table className="pdf-tabla">
-          <thead><tr><th>Inicio</th><th>Fin</th><th>Equipo</th><th>Causa</th><th>Min</th></tr></thead>
-          <tbody>
-            {historial.map(p => (
-              <tr key={p.id}>
-                <td>{dia(p.hora_inicio)} {hhmm(p.hora_inicio)}</td>
-                <td>{p.hora_fin ? hhmm(p.hora_fin) : 'abierta'}</td>
-                <td>{p.maquina}</td>
-                <td>{p.causa}</td>
-                <td>{p.minutos}</td>
-              </tr>
-            ))}
-            {!historial.length && <tr><td colSpan="5">Sin detenciones en el rango.</td></tr>}
-          </tbody>
-          {historial.length > 0 && (
-            <tfoot>
-              <tr>
-                <td colSpan="4"><b>Total</b> · {historial.length} detenciones</td>
-                <td><b>{historial.reduce((s, p) => s + Number(p.minutos || 0), 0)}</b></td>
-              </tr>
-            </tfoot>
-          )}
-        </table>
-        <p className="pdf-nota pie">
-          Tablero de Planta · Registro y mejora operacional · generado desde el tablero de Chacabuco.
-        </p>
-      </section>
+      <p className="pdf-nota pie">
+        Tablero de Planta · Registro y mejora operacional · generado desde el tablero de Chacabuco.
+      </p>
     </div>
   );
 }
