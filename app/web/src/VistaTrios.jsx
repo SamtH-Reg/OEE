@@ -15,9 +15,15 @@ export default function VistaTrios({ desde, hasta, data, equipo, onHistorial, on
   const deLaMaquina = (n) => porEquipo.find(e => new RegExp(`trio\\s*${n}\\b`, 'i').test(e.nombre)) || null;
 
   // siempre los cuatro tríos, aunque no tengan paradas en el rango
+  const causasPorEquipo = data?.causaPorEquipo || [];
   const filas = [1, 2, 3, 4].map(n => {
     const p = deLaMaquina(n);
-    return { n, nombre: `Trío ${n}`, paradas: p?.paradas || 0, minutos: p?.minutos || 0, ultima: p?.ultima || null, id: p?.maquina_id || null };
+    const c = p ? causasPorEquipo.find(x => x.maquina_id === p.maquina_id) : null;
+    return {
+      n, nombre: `Trío ${n}`, paradas: p?.paradas || 0, minutos: p?.minutos || 0,
+      ultima: p?.ultima || null, id: p?.maquina_id || null,
+      causa: c?.causa || null, causaMin: c?.minutos || 0
+    };
   });
   const conParadas = filas.filter(f => f.paradas > 0);
   const totalParadas = filas.reduce((s, f) => s + f.paradas, 0);
@@ -53,7 +59,7 @@ export default function VistaTrios({ desde, hasta, data, equipo, onHistorial, on
         <span>Paradas por Trío · acumulado del período</span>
         <table className="an-tabla an-trios-tabla">
           <thead>
-            <tr><th>Equipo</th><th>Paradas</th><th>Tiempo</th><th>Última</th><th></th></tr>
+            <tr><th>Equipo</th><th>Paradas</th><th>Tiempo</th><th>Causa principal</th><th>Última</th><th></th></tr>
           </thead>
           <tbody>
             {filas.map(f => (
@@ -64,6 +70,7 @@ export default function VistaTrios({ desde, hasta, data, equipo, onHistorial, on
                 </td>
                 <td>{f.paradas || '—'}</td>
                 <td>{f.minutos ? fmt(f.minutos) : '—'}</td>
+                <td>{f.causa ? <>{f.causa}<em className="an-dim"> · {fmt(f.causaMin)}</em></> : <span className="an-dim">—</span>}</td>
                 <td className="an-dim">{f.ultima ? fechaHora(f.ultima) : '—'}</td>
                 <td>
                   {f.id
@@ -78,7 +85,7 @@ export default function VistaTrios({ desde, hasta, data, equipo, onHistorial, on
               <td><b>Total acumulado</b></td>
               <td><b>{totalParadas}</b></td>
               <td><b>{fmt(totalMin)}</b></td>
-              <td colSpan="2" className="an-dim">{conParadas.length} de 4 equipos con paradas</td>
+              <td colSpan="3" className="an-dim">{conParadas.length} de 4 equipos con paradas</td>
             </tr>
           </tfoot>
         </table>

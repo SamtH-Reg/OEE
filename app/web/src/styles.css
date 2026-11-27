@@ -1805,3 +1805,17 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .an-kpis.chico .an-kpi small{font-size:10.5px}
 .an-trios-tabla tfoot td{border-top:2px solid var(--line2);padding-top:8px}
 .an-trios-tabla tr.an-dim{opacity:.55}
+
+/* versión imprimible: sólo esto sale en el PDF */
+.an-print{display:none}
+@media print{
+  .analisis > *:not(.an-print){display:none !important}
+  .an-print{display:block !important;padding:0}
+  .an-print h1{font-size:20px;margin:0 0 2px}
+  .an-print-sub{color:#555;font-size:12px;margin:0 0 14px}
+  .an-print h2{font-size:14px;margin:16px 0 6px}
+  .an-print-lista{list-style:none;margin:0;padding:0;font-size:11.5px;line-height:1.7}
+  .an-print .an-tabla{width:100%;border-collapse:collapse;font-size:11.5px}
+  .an-print .an-tabla th,.an-print .an-tabla td{border:1px solid #ccc;padding:3px 6px;text-align:left}
+  @page{margin:14mm}
+}

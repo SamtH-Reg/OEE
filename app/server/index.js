@@ -20,7 +20,10 @@ if (!DATABASE_URL) {
 const pool = new pg.Pool({
   connectionString: DATABASE_URL,
   ssl: DATABASE_URL.includes('neon.tech') ? { rejectUnauthorized: false } : undefined,
-  max: 5
+  max: 8,
+  connectionTimeoutMillis: 5000,     // no se queda colgado esperando una conexión
+  idleTimeoutMillis: 30000,
+  query_timeout: 15000
 });
 
 // Base de la app UPM (muestreo de despieladoras Trío). Si no está configurada,
@@ -29,7 +32,10 @@ const UPM_URL = process.env.UPM_DATABASE_URL || null;
 const poolUpm = UPM_URL ? new pg.Pool({
   connectionString: UPM_URL,
   ssl: UPM_URL.includes('neon.tech') ? { rejectUnauthorized: false } : undefined,
-  max: 3
+  max: 3,
+  connectionTimeoutMillis: 4000,     // si la base de UPM no responde, el informe sigue
+  idleTimeoutMillis: 10000,
+  query_timeout: 8000
 }) : null;
 
 const app = Fastify({ logger: { level: 'warn' } });
@@ -1793,7 +1799,7 @@ app.get('/api/analisis', async (req) => {
   const baseReal = `${base} and not cc.es_planificada`;
   const min = `round(extract(epoch from (coalesce(p.hora_fin, now()) - p.hora_inicio)) / 60)::int`;
 
-  const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas] = await Promise.all([
+  const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas, causaPorEquipo] = await Promise.all([
     q(`select count(*) filter (where not cc.es_planificada)::int as paradas,
               coalesce(sum(${min}) filter (where not cc.es_planificada), 0)::int as minutos,
               count(*)::int as paradas_total,
@@ -1843,7 +1849,14 @@ app.get('/api/analisis', async (req) => {
          ${base}
         order by p.hora_inicio desc
         limit 400`, params),
-    q('select id, nombre from lineas order by orden, nombre')
+    q('select id, nombre from lineas order by orden, nombre'),
+    // causa principal de cada equipo (la que más tiempo se llevó)
+    q(`select distinct on (p.maquina_id)
+              p.maquina_id, cc.descripcion as causa,
+              count(*)::int as paradas, coalesce(sum(${min}), 0)::int as minutos
+         ${baseReal}
+        group by p.maquina_id, cc.descripcion
+        order by p.maquina_id, minutos desc, paradas desc`, params),
   ]);
 
   const total = resumen.rows[0].minutos || 0;
@@ -1864,6 +1877,7 @@ app.get('/api/analisis', async (req) => {
     porLinea: porLinea.rows,
     porDia: porDia.rows,
     porTurno: porTurno.rows,
+    causaPorEquipo: causaPorEquipo.rows,
     historial: historial.rows,
     lineas: lineas.rows
   };

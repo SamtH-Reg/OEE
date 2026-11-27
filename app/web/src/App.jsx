@@ -1764,7 +1764,7 @@ export default function App({ usuario, onSalir }) {
         </div>
 
         {puedeSupervisar && (
-        <button className="gear" onClick={() => setAnalisis(true)} title="Análisis de paradas" aria-label="Análisis">
+        <button className="gear" onClick={() => setAnalisis(true)} title="Análisis de paras" aria-label="Análisis">
           <svg viewBox="0 0 24 24"><path d="M4 20V11M9.5 20V5M15 20v-6M20.5 20V8" /></svg>
         </button>
         )}
