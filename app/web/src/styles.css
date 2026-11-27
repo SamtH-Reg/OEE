@@ -1855,3 +1855,4 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .pdf-dia-track > i{width:100%;background:#2A8FA8;border-radius:2px 2px 0 0}
 .pdf-dia span{font-size:8.5px;color:#555;margin-top:2px}
 @media print{ .pdf-*{print-color-adjust:exact;-webkit-print-color-adjust:exact} }
+.pdf-dia b{font-size:8.5px;color:#253544;font-weight:600;margin-bottom:1px}

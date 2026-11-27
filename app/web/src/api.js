@@ -32,7 +32,9 @@ async function req(path, opciones = {}) {
   const token = sesion.token();
   if (token) headers.authorization = `Bearer ${token}`;
   if (opciones.body) headers['content-type'] = 'application/json';
-  const res = await fetch(path, { ...opciones, headers });
+  // nunca dejar la pantalla colgada esperando una respuesta
+  const señal = opciones.signal || AbortSignal.timeout(20000);
+  const res = await fetch(path, { ...opciones, headers, signal: señal });
   const texto = await res.text();
   const data = texto ? JSON.parse(texto) : null;
   if (res.status === 401) window.dispatchEvent(new CustomEvent('sesion-vencida'));
@@ -110,7 +112,7 @@ export const api = {
     return req('/api/analisis' + (qs.toString() ? '?' + qs.toString() : ''));
   },
   // rendimiento de las despieladoras Trío (base de UPM)
-  trioRendimiento: (desde, hasta) => req(`/api/analisis/trio?desde=${desde}&hasta=${hasta}`),
+  trioRendimiento: (desde, hasta) => req(`/api/analisis/trio?desde=${desde}&hasta=${hasta}`, { signal: AbortSignal.timeout(12000) }),
   accionParada: (id, b) => req(`/api/paradas/${id}/acciones`, { method: 'POST', body: JSON.stringify(b) }),
   quitarSimulacion: () => req('/api/simulacion', { method: 'DELETE' }),
   historial: (q = '') => req('/api/historial' + q)

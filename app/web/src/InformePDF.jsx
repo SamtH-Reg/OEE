@@ -181,8 +181,11 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
         {dias.length ? (
           <div className="pdf-dias">
             {dias.map(d => (
-              <div className="pdf-dia" key={d.dia}>
-                <div className="pdf-dia-track"><i style={{ height: `${Math.max(2, (d.minutos / maxDia) * 100)}%` }} /></div>
+              <div className="pdf-dia" key={d.dia} title={`${d.dia} · ${fmtMin(d.minutos)}`}>
+                <div className="pdf-dia-track">
+                  <i style={{ height: `${Math.max(2, (d.minutos / maxDia) * 100)}%` }} />
+                </div>
+                <b>{d.minutos}m</b>
                 <span>{d.dia.slice(8)}</span>
               </div>
             ))}
