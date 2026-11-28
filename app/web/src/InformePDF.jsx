@@ -129,7 +129,7 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
                   máquina en el período. Marca hasta dónde llega la máquina cuando sale bien.</li>
                 <li><b>Brecha día</b>: puntos porcentuales entre el rendimiento del día y la meta de {meta}%.</li>
                 <li><b>Restos de piel</b>: % de filetes que quedan con piel (la piel que no se retiró en el despielado).</li>
-                <li><b>Cola</b>: % de colas divididas que salen de la Trío; por eso el filete llega dividido en dos al túnel IQF.</li>
+                <li><b>Cola</b>: % de colas divididas que salen de las Trío. Por eso el filete llega dividido en dos al túnel IQF.</li>
               </ul>
             </div>
           </>
