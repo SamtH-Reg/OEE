@@ -1898,3 +1898,17 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 
 /* dato al costado del título de la sección */
 .pdf-h2-dato{margin-left:8px;font-weight:600;font-size:9px;color:#5b6a7d;text-transform:none;letter-spacing:0}
+
+/* leyenda de cálculo en el informe */
+.pdf-leyenda{margin:6px 0 4px;border:1px solid #d7dde5;border-radius:6px;padding:6px 9px;background:#FAFCFD}
+.pdf-leyenda > b{font-size:9.5px;letter-spacing:.04em;text-transform:uppercase;color:#17324D}
+.pdf-leyenda ul{margin:3px 0 0;padding-left:14px;font-size:9px;line-height:1.45;color:#3d4a5a}
+.pdf-leyenda li{margin:1px 0}
+.pdf-leyenda li b{color:#16263a}
+
+/* leyenda de cálculo del rendimiento */
+.pdf-leyenda{margin:6px 0 4px;border:1px solid #d7dde5;border-radius:6px;padding:6px 9px;background:#FAFCFD}
+.pdf-leyenda > b{font-size:9.5px;letter-spacing:.04em;text-transform:uppercase;color:#17324D}
+.pdf-leyenda ul{margin:3px 0 0;padding-left:14px;font-size:9px;line-height:1.45;color:#3d4a5a}
+.pdf-leyenda li{margin:1px 0}
+.pdf-leyenda li b{color:#16263a}

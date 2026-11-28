@@ -100,7 +100,7 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
               filas={[...(trio.maquinas || []).map(m => ({ etiqueta: `Trío ${m.maquina}`, valor: m.rend || 0, texto: n1(m.rend), marca: meta })),
                       ...(trio.total ? [{ etiqueta: 'Total', valor: trio.total.rend || 0, texto: n1(trio.total.rend), marca: meta, clase: 'total' }] : [])]}
               max={Math.max(meta + 8, ...(trio.maquinas || []).map(m => m.rend || 0))} />
-            <p className="pdf-nota">La línea vertical marca la meta de {meta}%. Rendimiento = filete sin piel / filete con piel, ponderado por peso.</p>
+            <p className="pdf-nota">La línea vertical marca la meta de {meta}%; el punto, el óptimo de cada máquina.</p>
             <table className="pdf-tabla">
               <thead>
                 <tr>
@@ -130,6 +130,18 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
                 })}
               </tbody>
             </table>
+
+            <div className="pdf-leyenda">
+              <b>Cómo se calcula</b>
+              <ul>
+                <li><b>Rendimiento</b>: % de filete sin piel sobre el filete con piel del muestreo, ponderado por peso.</li>
+                <li><b>Óptimo</b>: promedio del cuartil superior — el 25 % de las muestras con mejor rendimiento de esa
+                  máquina en el período. Marca hasta dónde llega la máquina cuando sale bien.</li>
+                <li><b>Brecha día</b>: puntos porcentuales entre el rendimiento del día y la meta de {meta}%.</li>
+                <li><b>Restos de piel</b>: % de filetes que quedan con piel (la piel que no se retiró en el despielado).</li>
+                <li><b>Cola</b>: % de colas divididas que salen del Trío; por eso el filete llega dividido en dos al túnel IQF.</li>
+              </ul>
+            </div>
           </>
         ) : <p className="pdf-nota">Sin datos de despieladoras en el rango.</p>}
       </section>
