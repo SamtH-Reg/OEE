@@ -41,9 +41,6 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   const peorEquipo = [...porEquipo].sort((a, b) => (b.paradas - a.paradas) || (b.minutos - a.minutos))[0] || null;
   const peorLinea = [...porLinea].sort((a, b) => b.minutos - a.minutos)[0] || null;
   const paradasDeTrio = (n) => porEquipo.find(e => new RegExp(`trio\\s*${n}\\b`, 'i').test(e.nombre)) || null;
-  const triosParadas = porEquipo.filter(e => /trio/i.test(e.nombre));
-  const paradasTrioTotal = triosParadas.reduce((s2, e) => s2 + e.paradas, 0);
-  const minTrioTotal = triosParadas.reduce((s2, e) => s2 + e.minutos, 0);
   const peorTurno = [...porTurno].sort((a, b) => b.minutos - a.minutos)[0] || null;
   const maxCausa = Math.max(1, ...porCausa.map(c => c.minutos));
   const maxEquipo = Math.max(1, ...porEquipo.map(e => e.minutos));
@@ -105,29 +102,22 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
               <thead>
                 <tr>
                   <th>Equipo</th><th>Muestras</th><th>Día</th><th>Acumulado</th><th>Óptimo</th>
-                  <th>Brecha día</th><th>Restos piel</th><th>Cola</th><th>Paradas</th><th>Tiempo</th>
+                  <th>Brecha día</th><th>Restos piel</th><th>Cola</th>
                 </tr>
               </thead>
               <tbody>
-                {[...(trio.maquinas || []), ...(trio.total ? [{ maquina: 'Total', ...trio.total }] : [])].map(f => {
-                  const p = f.maquina === 'Total' ? null : paradasDeTrio(f.maquina);
-                  const paradas = f.maquina === 'Total' ? paradasTrioTotal : (p?.paradas || 0);
-                  const tiempo = f.maquina === 'Total' ? minTrioTotal : (p?.minutos || 0);
-                  return (
-                    <tr key={f.maquina}>
-                      <td>{f.maquina === 'Total' ? <b>Total</b> : `Trío ${f.maquina}`}</td>
-                      <td>{f.n}</td>
-                      <td>{n1(f.dia)}</td>
-                      <td><b>{n1(f.rend)}</b></td>
-                      <td>{n1(f.optimo)}</td>
-                      <td>{f.dia == null ? '—' : `${f.dia - meta >= 0 ? '+' : '−'}${n1(Math.abs(f.dia - meta)).replace('%', '')}`}</td>
-                      <td>{n1(f.restos)}</td>
-                      <td>{n1(f.cola)}</td>
-                      <td>{paradas || '—'}</td>
-                      <td>{tiempo ? fmtMin(tiempo) : '—'}</td>
-                    </tr>
-                  );
-                })}
+                {[...(trio.maquinas || []), ...(trio.total ? [{ maquina: 'Total', ...trio.total }] : [])].map(f => (
+                  <tr key={f.maquina}>
+                    <td>{f.maquina === 'Total' ? <b>Total</b> : `Trío ${f.maquina}`}</td>
+                    <td>{f.n}</td>
+                    <td>{n1(f.dia)}</td>
+                    <td><b>{n1(f.rend)}</b></td>
+                    <td>{n1(f.optimo)}</td>
+                    <td>{f.dia == null ? '—' : `${f.dia - meta >= 0 ? '+' : '−'}${n1(Math.abs(f.dia - meta)).replace('%', '')}`}</td>
+                    <td>{n1(f.restos)}</td>
+                    <td>{n1(f.cola)}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
 
