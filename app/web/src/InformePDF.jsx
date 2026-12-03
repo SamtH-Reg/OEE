@@ -3,6 +3,7 @@
 // Se dibuja con SVG y barras CSS para que salga igual en papel que en pantalla.
 
 const n1 = (v) => (v == null ? '—' : new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v) + '%');
+const hh = (min) => new Intl.NumberFormat('es-CL').format(Math.round((min || 0) / 60 * 15)) + ' H.H.';
 const fmtMin = (m) => {
   const min = Math.max(0, Math.round(m || 0));
   if (min < 60) return `${min} min`;
@@ -63,9 +64,9 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
       <section className="pdf-seccion">
         <h2>Resumen</h2>
         <div className="pdf-kpis">
-          <div><b>{r ? fmtMin(r.minutos) : '—'}</b><span>tiempo perdido</span></div>
-          <div><b>{r?.paradas ?? '—'}</b><span>paradas</span></div>
-          <div><b>{r?.equipos ?? '—'}</b><span>equipos afectados</span></div>
+          <div><b>{r ? fmtMin(r.minutos) : '—'}</b><span>hora de detención</span></div>
+          <div><b>{r?.paradas ?? '—'}</b><span>cantidad de eventos</span></div>
+          <div><b>{r ? hh(r.minutos) : '—'}</b><span>cantidad H.H. perdidas (15 pers.)</span></div>
           <div><b>{r ? fmtMin(r.peor) : '—'}</b><span>parada más larga</span></div>
           <div className="k-ancho">
             <b>{peorEquipo ? peorEquipo.nombre : '—'}</b>
