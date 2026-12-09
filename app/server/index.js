@@ -1410,15 +1410,27 @@ app.get('/api/monitor', async () => {
   const c = await q(`
     select c.id, c.desde, c.hasta, c.lineas,
            greatest(0, round(extract(epoch from (coalesce(c.hasta, now()) - c.desde)) / 60))::int as minutos,
-           coalesce((
-             select round(sum(greatest(0, extract(epoch from (
-                        least(coalesce(p.hora_fin, now()), coalesce(c.hasta, now()))
-                        - greatest(p.hora_inicio, c.desde)))) / 60))
-               from registro_paradas p
-              where p.turno_id = c.turno_id and p.estado <> 'anulada'
-                and p.hora_inicio < coalesce(c.hasta, now())
-           ), 0)::int as perdidos
+           coalesce(u.perdidos, 0)::int as perdidos
       from turno_procesos c
+      left join lateral (
+        -- tiempo REAL perdido dentro del corte: si varias líneas estuvieron detenidas
+        -- a la vez, ese tramo cuenta una sola vez (no se suma por línea)
+        with i as (
+          select greatest(p.hora_inicio, c.desde) ini,
+                 least(coalesce(p.hora_fin, now()), coalesce(c.hasta, now())) fin
+            from registro_paradas p
+           where p.turno_id = c.turno_id and p.estado <> 'anulada'
+             and p.hora_inicio < coalesce(c.hasta, now())
+        ), i2 as (select * from i where fin > ini),
+           m as (select i2.*,
+                        case when ini <= max(fin) over (order by ini, fin
+                                 rows between unbounded preceding and 1 preceding)
+                             then 0 else 1 end nueva
+                   from i2),
+           g as (select m.*, sum(nueva) over (order by ini, fin) gr from m)
+        select round(sum(extract(epoch from (fin - ini)) / 60)) as perdidos
+          from (select gr, min(ini) ini, max(fin) fin from g group by gr) uu
+      ) u on true
      where c.turno_id = $1
      order by c.desde desc`, [turno.id]);
   return { turno, paradas: p.rows, cortes: c.rows, ahora };
@@ -1825,7 +1837,25 @@ app.get('/api/analisis', async (req) => {
                          then m.personas_afectadas::numeric
                          else 15 end`;
 
-  const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas, causaPorEquipo] = await Promise.all([
+  // Tiempo REAL (las paradas simultáneas cuentan una vez) agrupado por una clave.
+  const realPor = (clave) => q(`
+    with i as (select ${clave} k,
+                      greatest(p.hora_inicio, $1::timestamptz) ini,
+                      least(coalesce(p.hora_fin, now()), $2::timestamptz, now()) fin
+         ${baseReal}
+       ), i2 as (select * from i where fin > ini),
+       m as (select i2.*,
+                    case when ini <= max(fin) over (partition by k order by ini, fin
+                             rows between unbounded preceding and 1 preceding)
+                         then 0 else 1 end nueva
+               from i2),
+       g as (select m.*, sum(nueva) over (partition by k order by ini, fin) gr from m)
+    select k, coalesce(round(sum(extract(epoch from (fin - ini)) / 60)), 0)::int as minutos
+      from (select k, gr, min(ini) ini, max(fin) fin from g group by k, gr) u
+     group by k`, params);
+
+  const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas, causaPorEquipo,
+         tiempoReal, causaReal, diaReal, turnoReal] = await Promise.all([
     q(`select count(*) filter (where not cc.es_planificada)::int as paradas,
               coalesce(sum(${min}) filter (where not cc.es_planificada), 0)::int as minutos,
               count(*)::int as paradas_total,
@@ -1840,10 +1870,10 @@ app.get('/api/analisis', async (req) => {
               , count(*) filter (where p.origen = 'importado'
                                  and p.comentarios_operador = 'SIMULACIÓN')::int as simuladas
          ${base}`, params),
-    q(`select cc.descripcion as causa, cg.nombre as categoria, cc.es_planificada,
+    q(`select cc.id, cc.descripcion as causa, cg.nombre as categoria, cc.es_planificada,
               count(*)::int as paradas, coalesce(sum(${min}), 0)::int as minutos
          ${baseReal}
-        group by 1, 2, 3
+        group by cc.id, cc.descripcion, cg.nombre, cc.es_planificada
         order by minutos desc, paradas desc`, params),
     q(`with par as (
          -- paradas cargadas sobre el equipo
@@ -1909,26 +1939,58 @@ app.get('/api/analisis', async (req) => {
          ${baseReal}
         group by p.maquina_id, cc.descripcion
         order by p.maquina_id, minutos desc, paradas desc`, params),
+    // Tiempo REAL con la planta detenida: si varias paradas se solapan (varias líneas
+    // detenidas por el mismo evento) se cuenta UNA vez, no la suma.
+    q(`with i as (
+         select greatest(p.hora_inicio, $1::timestamptz) ini,
+                least(coalesce(p.hora_fin, now()), $2::timestamptz, now()) fin
+         ${baseReal}
+       ), i2 as (select * from i where fin > ini),
+       m as (select i2.*,
+                    case when ini <= max(fin) over (order by ini, fin
+                             rows between unbounded preceding and 1 preceding)
+                         then 0 else 1 end nueva
+               from i2),
+       g as (select m.*, sum(nueva) over (order by ini, fin) gr from m)
+       select coalesce(round(sum(extract(epoch from (fin - ini)) / 60)), 0)::int as minutos
+         from (select gr, min(ini) ini, max(fin) fin from g group by gr) u`, params),
+    realPor('cc.id'),
+    realPor(`to_char(p.hora_inicio at time zone 'America/Punta_Arenas', 'YYYY-MM-DD')`),
+    realPor(`coalesce(tu.nombre, '—')`)
   ]);
 
-  const total = resumen.rows[0].minutos || 0;
+  const minutosPor = (filas) => new Map(filas.map(r => [String(r.k), r.minutos]));
+  const mCausa = minutosPor(causaReal.rows);
+  const mDia = minutosPor(diaReal.rows);
+  const mTurno = minutosPor(turnoReal.rows);
+  const conReal = (filas, mapa, clave) => filas.map(r =>
+    mapa.has(String(r[clave])) ? { ...r, minutos: mapa.get(String(r[clave])) } : r);
+
+  const total = tiempoReal.rows[0]?.minutos ?? resumen.rows[0].minutos ?? 0;
   let acum = 0;
-  const pareto = porCausa.rows.map(r => {
-    const pct = total ? Math.round((r.minutos / total) * 100) : 0;
-    acum += pct;
-    return { ...r, pct, acum: Math.min(100, acum) };
-  });
+  const pareto = conReal(porCausa.rows, mCausa, 'id')
+    .sort((a, b) => b.minutos - a.minutos || b.paradas - a.paradas)
+    .map(r => {
+      const pct = total ? Math.round((r.minutos / total) * 100) : 0;
+      acum += pct;
+      return { ...r, pct, acum: Math.min(100, acum) };
+    });
 
   return {
     rango: { desde: desde.toISOString(), hasta: hasta.toISOString(),
              linea_id: qs.linea_id ? Number(qs.linea_id) : null,
              maquina_id: qs.maquina_id ? Number(qs.maquina_id) : null },
-    resumen: resumen.rows[0],
+    resumen: {
+      ...resumen.rows[0],
+      // minutos = tiempo real con la planta detenida (sin sumar paradas simultáneas)
+      minutos_suma: resumen.rows[0].minutos,
+      minutos: tiempoReal.rows[0]?.minutos ?? resumen.rows[0].minutos
+    },
     porCausa: pareto,
     porEquipo: porEquipo.rows,
     porLinea: porLinea.rows,
-    porDia: porDia.rows,
-    porTurno: porTurno.rows,
+    porDia: conReal(porDia.rows, mDia, 'dia'),
+    porTurno: conReal(porTurno.rows, mTurno, 'turno'),
     causaPorEquipo: causaPorEquipo.rows,
     historial: historial.rows,
     lineas: lineas.rows

@@ -847,28 +847,52 @@ export default function App({ usuario, onSalir }) {
     };
   });
 
-  // minutos perdidos por línea y por causa: suma de las paradas del turno
+  // minutos perdidos por línea y por causa. El total y las causas son tiempo REAL:
+  // si varias líneas se detienen a la vez (detención general), ese tramo cuenta una
+  // sola vez; por línea se acumula el tiempo de esa línea, que sí se repite.
   const perdidas = useMemo(() => {
     const paradas = monitor?.paradas || [];
+    const ahoraMs = monitor?.ahora ? new Date(monitor.ahora).getTime() : Date.now();
     const dueno = new Map();          // maquina_id -> [linea_id]
     for (const t of (trama || [])) {
       if (!dueno.has(t.maquina_id)) dueno.set(t.maquina_id, []);
       dueno.get(t.maquina_id).push(t.linea_id);
     }
     const ids = new Set(idsTurno);
+    const tramo = (p) => {
+      const a = new Date(p.hora_inicio).getTime();
+      const b = p.hora_fin ? new Date(p.hora_fin).getTime() : ahoraMs;
+      return b > a ? [a, b] : null;
+    };
+    // Une los tramos que se solapan y devuelve los minutos reales detenidos.
+    const union = (filas) => {
+      const iv = filas.map(tramo).filter(Boolean).sort((x, y) => x[0] - y[0]);
+      let total = 0, ini = null, fin = null;
+      for (const [a, b] of iv) {
+        if (ini === null) { ini = a; fin = b; }
+        else if (a <= fin) fin = Math.max(fin, b);
+        else { total += fin - ini; ini = a; fin = b; }
+      }
+      if (ini !== null) total += fin - ini;
+      return Math.round(total / 60000);
+    };
     const porLinea = new Map();
-    const porCausa = new Map();
-    let total = 0;
+    const porCausaFilas = new Map();
+    const todas = [];
     let abiertas = 0;
     for (const p of paradas) {
-      total += p.minutos;
+      todas.push(p);
       if (p.estado === 'activa') abiertas += 1;
       for (const lid of (dueno.get(p.maquina_id) || [])) {
         if (ids.size && !ids.has(lid)) continue;
         porLinea.set(lid, (porLinea.get(lid) || 0) + p.minutos);
       }
-      porCausa.set(p.causa, (porCausa.get(p.causa) || 0) + p.minutos);
+      if (!porCausaFilas.has(p.causa)) porCausaFilas.set(p.causa, []);
+      porCausaFilas.get(p.causa).push(p);
     }
+    const porCausa = new Map();
+    for (const [causa, filas] of porCausaFilas) porCausa.set(causa, union(filas));
+    const total = union(todas);
     const nombre = new Map(lineas.map(l => [l.linea_id, l.nombre]));
     const aLista = (mapa, tope) => {
       const arr = [...mapa.entries()]
