@@ -215,6 +215,7 @@ export default function App({ usuario, onSalir }) {
   const [confirmarArchivo, setConfirmarArchivo] = useState(null);  // {id, nombre}
   const [timeline, setTimeline] = useState(false);                 // panel de paradas
   const [confirmarRecarga, setConfirmarRecarga] = useState(false);
+  const [general, setGeneral] = useState(null);   // detención general {causa, desde, hasta, comentario}
   const { tirando, listo } = usePullRefresh(90, () => setConfirmarRecarga(true));
   const [analisis, setAnalisis] = useState(false);
   const [sheet, setSheet] = useState(null);
@@ -1795,6 +1796,14 @@ export default function App({ usuario, onSalir }) {
         </div>
 
         {puedeSupervisar && (
+          <button className="btn-general" onClick={() => setGeneral({
+            causa: (cat?.causas || []).find(c => /desabastecimiento de materia prima/i.test(c.descripcion))?.id || '',
+            desde: aInput(new Date()), hasta: '', comentario: ''
+          })} title="Detener toda la producción (desabastecimiento, corte de agua...)">
+            ⏹ Detención general
+          </button>
+        )}
+        {puedeSupervisar && (
         <button className="gear" onClick={() => setAnalisis(true)} title="Análisis de paras" aria-label="Análisis">
           <svg viewBox="0 0 24 24"><path d="M4 20V11M9.5 20V5M15 20v-6M20.5 20V8" /></svg>
         </button>
@@ -2642,6 +2651,50 @@ export default function App({ usuario, onSalir }) {
             refrescar().then(() => abrirEditor(linea));
           }}
         />
+      )}
+
+      {general && (
+        <div className="confirma-capa" onClick={() => setGeneral(null)}>
+          <div className="confirma" onClick={e => e.stopPropagation()}>
+            <h3>Detención general</h3>
+            <p>Para toda la producción: las líneas del turno y los equipos de túnel continuo. Si dejás el fin vacío queda en curso.</p>
+            <label className="an-campo">Causa
+              <select value={general.causa} onChange={e => setGeneral({ ...general, causa: e.target.value })}>
+                {(cat?.causas || []).filter(c => !c.es_planificada).map(c => (
+                  <option key={c.id} value={c.id}>{c.descripcion}</option>
+                ))}
+              </select>
+            </label>
+            <label className="an-campo">Desde
+              <input type="datetime-local" value={general.desde}
+                     onChange={e => setGeneral({ ...general, desde: e.target.value })} />
+            </label>
+            <label className="an-campo">Hasta <em>(vacío = sigue detenido)</em>
+              <input type="datetime-local" value={general.hasta}
+                     onChange={e => setGeneral({ ...general, hasta: e.target.value })} />
+            </label>
+            <label className="an-campo">Comentario <em>(opcional)</em>
+              <input value={general.comentario} onChange={e => setGeneral({ ...general, comentario: e.target.value })} />
+            </label>
+            <div className="confirma-acciones">
+              <button className="ghost" onClick={() => setGeneral(null)}>Cancelar</button>
+              <button className="btn-go small" onClick={async () => {
+                try {
+                  const r = await api.detencionGeneral({
+                    codigo_causa_id: Number(general.causa) || null,
+                    desde: new Date(general.desde).toISOString(),
+                    hasta: general.hasta ? new Date(general.hasta).toISOString() : null,
+                    comentario: general.comentario
+                  });
+                  setGeneral(null);
+                  await refrescar();
+                  api.monitor().then(setMonitor).catch(() => {});
+                  setToast({ titulo: 'Detención general', detalle: `${r.paradas ?? 0} equipos detenidos` });
+                } catch (e) { setError(e.message); }
+              }}>Detener producción</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {confirmarRecarga && (

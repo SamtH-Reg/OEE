@@ -1948,6 +1948,67 @@ app.post('/api/turnos/cerrar', async (req, reply) => {
   }
 });
 
+// Detención general: un evento (desabastecimiento, corte de agua, etc.) que para
+// TODA la producción: todas las líneas armadas del turno y los equipos de túnel
+// continuo, que trabajan pegados al proceso de reineta.
+app.post('/api/turnos/detencion-general', async (req, reply) => {
+  const b = req.body || {};
+  try {
+    const causaId = Number(b.codigo_causa_id) ||
+      (await q(`select id from codigos_causa where lower(descripcion) = 'desabastecimiento de materia prima' limit 1`)).rows[0]?.id;
+    if (!causaId) return reply.code(400).send({ error: 'elegí la causa de la detención' });
+    const inicio = b.desde ? new Date(b.desde) : new Date();
+    const fin = b.hasta ? new Date(b.hasta) : null;
+    if (Number.isNaN(inicio.getTime())) return reply.code(400).send({ error: 'hora de inicio inválida' });
+    if (fin && Number.isNaN(fin.getTime())) return reply.code(400).send({ error: 'hora de fin inválida' });
+    if (fin && fin < inicio) return reply.code(400).send({ error: 'el fin no puede ser anterior al inicio' });
+
+    const t = await q('select id from turnos where id = fn_turno_para(now())');
+    const turnoId = t.rows[0]?.id || null;
+
+    // líneas del proceso del turno: se detiene cada una sobre su cuello
+    // las líneas armadas del turno (aunque el corte esté cerrado o la línea detenida)
+    const lineas = await q(`
+      select distinct e.linea_id
+        from turnos t
+        join receta_etapas e on e.receta_id = t.proceso_id
+       where t.id = $1`, [turnoId]);
+
+    // equipos de túnel continuo (por nombre), aunque no estén en una línea armada
+    const tuneles = await q(`select id from maquinas
+                              where nombre ilike '%tunel%' or nombre ilike '%túnel%'`);
+
+    let creadas = 0;
+    const insertar = async (maquinaId, lineaId, alcance) => {
+      const ya = await q(`select 1 from registro_paradas
+                           where maquina_id = $1 and estado = 'activa'
+                             and codigo_causa_id = $2 limit 1`, [maquinaId, causaId]);
+      if (ya.rowCount) return;                       // esa detención ya está abierta
+      await q(`insert into registro_paradas
+          (maquina_id, codigo_causa_id, turno_id, hora_inicio, hora_fin, estado, linea_id,
+           origen, impacto, alcance, comentarios_operador, creado_por)
+          values ($1, $2, $3, $4, $5, $6, $7, 'web', 'Total', $8, $9, $10)`,
+        [maquinaId, causaId, turnoId, inicio.toISOString(), fin ? fin.toISOString() : null,
+         fin ? 'cerrada' : 'activa', lineaId, alcance,
+         texto(b.comentario, 300) || 'Detención general',
+         texto(req.usuario?.nombre, 80)]);
+      creadas++;
+    };
+
+    for (const l of lineas.rows) {
+      const maq = await q(`select maquina_id from linea_maquinas
+                            where linea_id = $1
+                            order by (detiene_linea is not true), posicion, rama limit 1`, [l.linea_id]);
+      if (maq.rowCount) await insertar(maq.rows[0].maquina_id, l.linea_id, 'linea');
+    }
+    for (const m of tuneles.rows) await insertar(m.id, null, 'maquina');
+
+    return { ok: true, paradas: creadas, lineas: lineas.rowCount, tuneles: tuneles.rowCount };
+  } catch (e) {
+    return reply.code(400).send({ error: e.message });
+  }
+});
+
 // Ajustar las horas del corte de proceso abierto (desde / hasta).
 // Al mover el inicio, el corte anterior termina en ese mismo instante para que la
 // línea de tiempo no quede con huecos ni solapes.

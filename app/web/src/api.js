@@ -104,6 +104,7 @@ export const api = {
   setProcesoTurno: (turnoId, procesoId) =>
     req(`/api/turnos/${turnoId}/proceso`, { method: 'PATCH', body: JSON.stringify({ proceso_id: procesoId }) }),
   cerrarTurno: () => req('/api/turnos/cerrar', { method: 'POST', body: JSON.stringify({}) }),
+  detencionGeneral: (b) => req('/api/turnos/detencion-general', { method: 'POST', body: JSON.stringify(b) }),
   reabrirTurno: () => req('/api/turnos/reabrir', { method: 'POST', body: JSON.stringify({}) }),
   ajustarCorte: (b) => req('/api/turnos/corte', { method: 'PATCH', body: JSON.stringify(b) }),
   analisis: (p = {}) => {
