@@ -35,8 +35,9 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   const personasAfectadas = (() => {
     const m = new Map();
     for (const p of (data?.historial || [])) {
-      if (!p.linea_id) continue;   // equipos sin línea (túnel) no suman gente
-      m.set(p.linea_id, Math.max(m.get(p.linea_id) || 0, Number(p.personas) || 0));
+      // la línea cuenta una vez; un equipo sin línea (túnel) cuenta con su propia dotación
+      const clave = p.linea_id ? 'l' + p.linea_id : 'm' + p.maquina_id;
+      m.set(clave, Math.max(m.get(clave) || 0, Number(p.personas) || 0));
     }
     return Math.round([...m.values()].reduce((a, b) => a + b, 0));
   })();

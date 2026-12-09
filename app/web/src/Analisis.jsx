@@ -202,8 +202,9 @@ export default function Analisis({ onClose }) {
   const personasAfectadas = (() => {
     const porLinea = new Map();
     for (const p of (data?.historial || [])) {
-      if (!p.linea_id) continue;   // equipos sin línea (túnel) no suman gente
-      porLinea.set(p.linea_id, Math.max(porLinea.get(p.linea_id) || 0, Number(p.personas) || 0));
+      // la línea cuenta una vez; un equipo sin línea (túnel) cuenta con su propia dotación
+      const clave = p.linea_id ? 'l' + p.linea_id : 'm' + p.maquina_id;
+      porLinea.set(clave, Math.max(porLinea.get(clave) || 0, Number(p.personas) || 0));
     }
     return Math.round([...porLinea.values()].reduce((a, b) => a + b, 0));
   })();

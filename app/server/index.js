@@ -1821,6 +1821,8 @@ app.get('/api/analisis', async (req) => {
                                          where lm2.linea_id = p.linea_id
                                            and m3.nombre_corto ilike 'TRIO%')
                                 end)
+                         when coalesce(m.personas_afectadas, 0) > 0
+                         then m.personas_afectadas::numeric
                          else 15 end`;
 
   const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas, causaPorEquipo] = await Promise.all([
