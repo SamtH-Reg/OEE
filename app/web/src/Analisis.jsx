@@ -15,7 +15,7 @@ const fmt = (m) => {
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
 };
-const hh = (min) => new Intl.NumberFormat('es-CL').format(Math.round((min || 0) / 60 * 15)) + ' H.H.';
+const hh = (v) => new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Number(v) || 0) + ' H.H.';
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
 const n1 = (v) => new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
 const dia = (iso) => new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short' });
@@ -272,7 +272,7 @@ export default function Analisis({ onClose }) {
             <div className="an-kpis">
               <div className="an-kpi"><b>{fmt(r.minutos)}</b><small>hora de detención</small></div>
               <div className="an-kpi"><b>{r.paradas}</b><small>cantidad de eventos</small></div>
-              <div className="an-kpi"><b>{hh(r.minutos)}</b><small>cantidad H.H. perdidas (15 pers.)</small></div>
+              <div className="an-kpi"><b>{hh(r.hh ?? r.minutos / 60 * 15)}</b><small>cantidad H.H. perdidas</small></div>
               <div className="an-kpi"><b>{fmt(r.peor)}</b><small>parada más larga</small></div>
               <div className="an-kpi"><b>{r.abiertas}</b><small>abiertas ahora</small></div>
               <div className="an-kpi">

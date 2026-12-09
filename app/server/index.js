@@ -1803,6 +1803,18 @@ app.get('/api/analisis', async (req) => {
   // (fin de turno, lavados) se informan aparte y no ensucian las causas.
   const baseReal = `${base} and not cc.es_planificada`;
   const min = `round(extract(epoch from (coalesce(p.hora_fin, now()) - p.hora_inicio)) / 60)::int`;
+  // Personas afectadas por la parada: cuando falla una Trío se detienen ABASTECIMIENTO
+  // TRIO, ORDEN FILETE y RECORTE de esa línea. Desde el 09-12-2026 se usa la dotación
+  // de la línea dividida por la cantidad de Tríos que tiene (dos Tríos comparten gente);
+  // antes de esa fecha se mantiene el criterio viejo de 15 personas.
+  const personas = `case when p.hora_inicio >= timestamptz '2026-12-09 00:00:00-03'
+                          and coalesce(l.personas_afectadas, 0) > 0
+                         then coalesce(l.personas_afectadas, 0)::numeric
+                              / greatest(1, (select count(*) from linea_maquinas lm2
+                                               join maquinas m3 on m3.id = lm2.maquina_id
+                                              where lm2.linea_id = p.linea_id
+                                                and m3.nombre_corto ilike 'TRIO%'))
+                         else 15 end`;
 
   const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas, causaPorEquipo] = await Promise.all([
     q(`select count(*) filter (where not cc.es_planificada)::int as paradas,
@@ -1813,7 +1825,9 @@ app.get('/api/analisis', async (req) => {
               coalesce(sum(${min}) filter (where cc.es_planificada), 0)::int as minutos_planificados,
               count(*) filter (where p.estado = 'activa')::int as abiertas,
               count(distinct p.maquina_id)::int as equipos,
-              coalesce(max(${min}) filter (where not cc.es_planificada), 0)::int as peor
+              coalesce(max(${min}) filter (where not cc.es_planificada), 0)::int as peor,
+              coalesce(sum((${min} / 60.0) * (${personas}))
+                       filter (where not cc.es_planificada), 0)::numeric(12,1) as hh
               , count(*) filter (where p.origen = 'importado'
                                  and p.comentarios_operador = 'SIMULACIÓN')::int as simuladas
          ${base}`, params),
@@ -1844,7 +1858,8 @@ app.get('/api/analisis', async (req) => {
     q(`select p.id, p.maquina_id, m.nombre_corto as maquina, a.nombre as area,
               l.nombre as linea, cc.descripcion as causa, cg.nombre as categoria,
               cc.es_planificada, p.estado, p.hora_inicio, p.hora_fin,
-              ${min} as minutos, p.comentarios_operador as comentario,
+              ${min} as minutos, (${personas})::numeric(6,1) as personas,
+              p.comentarios_operador as comentario,
               coalesce((
                 select json_agg(json_build_object('id', x.id, 'tipo', x.tipo, 'detalle', x.detalle,
                                                   'responsable', x.responsable, 'ocurrido_en', x.ocurrido_en)
