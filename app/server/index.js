@@ -1856,7 +1856,7 @@ app.get('/api/analisis', async (req) => {
          ${baseReal}
         group by 1 order by 1`, params),
     q(`select p.id, p.maquina_id, m.nombre_corto as maquina, a.nombre as area,
-              l.nombre as linea, cc.descripcion as causa, cg.nombre as categoria,
+              p.linea_id, l.nombre as linea, cc.descripcion as causa, cg.nombre as categoria,
               cc.es_planificada, p.estado, p.hora_inicio, p.hora_fin,
               ${min} as minutos, (${personas})::numeric(6,1) as personas,
               p.comentarios_operador as comentario,

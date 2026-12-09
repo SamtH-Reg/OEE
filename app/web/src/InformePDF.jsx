@@ -32,6 +32,14 @@ function Barras({ filas, max, sufijo = '', anchoEtiqueta = 120, alto = 16 }) {
 
 export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   const r = data?.resumen;
+  const personasAfectadas = (() => {
+    const m = new Map();
+    for (const p of (data?.historial || [])) {
+      if (!p.linea_id) continue;   // equipos sin línea (túnel) no suman gente
+      m.set(p.linea_id, Math.max(m.get(p.linea_id) || 0, Number(p.personas) || 0));
+    }
+    return Math.round([...m.values()].reduce((a, b) => a + b, 0));
+  })();
   const porCausa = (data?.porCausa || []).slice(0, 10);
   const porEquipo = data?.porEquipo || [];
   const porLinea = data?.porLinea || [];
@@ -67,6 +75,7 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
           <div><b>{r ? fmtMin(r.minutos) : '—'}</b><span>hora de detención</span></div>
           <div><b>{r?.paradas ?? '—'}</b><span>cantidad de eventos</span></div>
           <div><b>{r ? hh(r.hh ?? r.minutos / 60 * 15) : '—'}</b><span>cantidad H.H. perdidas</span></div>
+          <div><b>{personasAfectadas || '—'}</b><span>personas afectadas</span></div>
           <div><b>{r ? fmtMin(r.peor) : '—'}</b><span>parada más larga</span></div>
           <div className="k-ancho">
             <b>{peorEquipo ? peorEquipo.nombre : '—'}</b>

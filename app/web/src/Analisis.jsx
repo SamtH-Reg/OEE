@@ -198,6 +198,15 @@ export default function Analisis({ onClose }) {
   }
 
   const r = data?.resumen;
+  // Personas afectadas: por línea se cuenta una vez (la dotación afectada), no por parada.
+  const personasAfectadas = (() => {
+    const porLinea = new Map();
+    for (const p of (data?.historial || [])) {
+      if (!p.linea_id) continue;   // equipos sin línea (túnel) no suman gente
+      porLinea.set(p.linea_id, Math.max(porLinea.get(p.linea_id) || 0, Number(p.personas) || 0));
+    }
+    return Math.round([...porLinea.values()].reduce((a, b) => a + b, 0));
+  })();
   const maxCausa = Math.max(1, ...(data?.porCausa || []).map(c => c.minutos));
   const maxEquipo = Math.max(1, ...(data?.porEquipo || []).map(e => e.minutos));
   const dias = data?.porDia || [];
@@ -273,6 +282,7 @@ export default function Analisis({ onClose }) {
               <div className="an-kpi"><b>{fmt(r.minutos)}</b><small>hora de detención</small></div>
               <div className="an-kpi"><b>{r.paradas}</b><small>cantidad de eventos</small></div>
               <div className="an-kpi"><b>{hh(r.hh ?? r.minutos / 60 * 15)}</b><small>cantidad H.H. perdidas</small></div>
+              <div className="an-kpi"><b>{personasAfectadas}</b><small>personas afectadas</small></div>
               <div className="an-kpi"><b>{fmt(r.peor)}</b><small>parada más larga</small></div>
               <div className="an-kpi"><b>{r.abiertas}</b><small>abiertas ahora</small></div>
               <div className="an-kpi">
