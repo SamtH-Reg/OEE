@@ -1852,7 +1852,7 @@ app.get('/api/analisis', async (req) => {
          ${baseReal}
         group by p.maquina_id, m.nombre_corto, m.nombre, a.nombre
         order by minutos desc, paradas desc`, params),
-    q(`select p.linea_id, coalesce(l.nombre, 'sin línea') as nombre,
+    q(`select p.linea_id, coalesce(l.nombre, 'Sin línea · equipos de túnel') as nombre,
               count(*)::int as paradas, coalesce(sum(${min}), 0)::int as minutos
          ${baseReal}
         group by p.linea_id, l.nombre order by minutos desc`, params),
