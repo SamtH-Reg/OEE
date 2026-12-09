@@ -40,7 +40,7 @@ const TIPOS = [
 ];
 
 export default function Analisis({ onClose }) {
-  const [desde, setDesde] = useState(haceDias(30));   // el informe arranca con el último mes
+  const [desde, setDesde] = useState(hoy);   // el informe arranca en el día de hoy
   const [hasta, setHasta] = useState(hoy);
   const [linea, setLinea] = useState('');
   const [equipo, setEquipo] = useState(null);      // { id, nombre }
