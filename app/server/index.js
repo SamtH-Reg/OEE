@@ -349,6 +349,43 @@ app.get('/api/lineas', async () => {
            conexiones: conexiones.rows, funciones: funciones.rows };
 });
 
+// Armado del día desde la asistencia: deja la dotación de cada línea y sus funciones.
+// El que arma el proceso es el tablero (mismas líneas del turno), acá sólo se graban
+// las personas para que los indicadores salgan con la gente real del día.
+app.put('/api/lineas/armado', async (req, reply) => {
+  const filas = Array.isArray(req.body?.lineas) ? req.body.lineas : [];
+  if (!filas.length) return reply.code(400).send({ error: 'no hay líneas para cargar' });
+  const hechas = [];
+  try {
+    for (const f of filas) {
+      const id = Number(f?.linea_id);
+      if (!Number.isInteger(id)) continue;
+      const personas = Math.max(0, Math.min(9999, Math.round(Number(f?.personas) || 0)));
+      const r = await q('update lineas set personas_afectadas = $2 where id = $1 returning id', [id, personas]);
+      if (!r.rowCount) continue;
+      const funcs = Array.isArray(f?.funciones) ? f.funciones : null;
+      if (funcs) {
+        const limpias = funcs
+          .map((x, i) => ({ nombre: String(x?.nombre ?? '').trim().slice(0, 60),
+                            personas: Math.max(0, Math.min(999, Math.round(Number(x?.personas) || 0))),
+                            orden: i + 1 }))
+          .filter(x => x.nombre);
+        await q('delete from linea_funciones where linea_id = $1', [id]);
+        if (limpias.length) {
+          await q(`insert into linea_funciones (linea_id, nombre, personas, orden)
+                   select $1, t.nombre, t.personas, t.orden
+                     from unnest($2::text[], $3::int[], $4::int[]) as t(nombre, personas, orden)`,
+            [id, limpias.map(x => x.nombre), limpias.map(x => x.personas), limpias.map(x => x.orden)]);
+        }
+      }
+      hechas.push({ linea_id: id, personas });
+    }
+    return { ok: true, lineas: hechas };
+  } catch (e) {
+    return reply.code(400).send({ error: e.message });
+  }
+});
+
 // Funciones de una línea: qué puestos se detienen y con cuánta gente.
 app.put('/api/lineas/:id/funciones', async (req, reply) => {
   const id = Number(req.params.id);

@@ -1211,6 +1211,38 @@ header{
 .ln-tiempos em{font-style:normal;font-size:12.5px;color:var(--muted)}
 .ln-acciones{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
 
+/* botón para traer el armado del día desde la asistencia */
+.btn-armado{
+  height:46px;padding:0 14px;border-radius:11px;border:1px solid #C9DBEA;background:#F2F7FC;
+  color:#1B4B72;font:600 13.5px inherit;cursor:pointer;margin-top:8px
+}
+.btn-armado:hover{background:#E7F1FA}
+
+/* hoja del armado (asistencia) */
+.armado-sheet{
+  width:min(880px,96vw);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;
+  padding:22px 24px;box-shadow:0 24px 60px rgba(15,30,45,.22);display:flex;
+  flex-direction:column;gap:12px
+}
+.armado-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.armado-head h3{margin:0 0 4px;font-size:19px;letter-spacing:-.2px}
+.armado-head p{margin:0;font-size:13px;color:var(--muted);max-width:64ch;line-height:1.5}
+.armado-texto{
+  width:100%;min-height:150px;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;
+  font:12.5px/1.5 ui-monospace,Consolas,monospace;resize:vertical;color:var(--ink)
+}
+.armado-acciones{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.armado-archivo{
+  display:inline-flex;align-items:center;height:38px;padding:0 14px;border-radius:9px;
+  border:1px solid var(--line2);background:#fff;font:600 13px inherit;color:var(--ink);cursor:pointer
+}
+.armado-archivo input{display:none}
+.armado-resumen{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.armado-resumen b{font-size:15px;color:var(--ink)}
+.armado-resumen .dim{color:var(--dim)}
+.armado-tabla{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.armado-tabla .an-tabla{border:0}
+
 /* funciones afectadas y personas (detrás de la cabecera de la línea) */
 .ln-funciones{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
 .ln-funciones em{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.07em;

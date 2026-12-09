@@ -9,6 +9,7 @@ import Settings from './Settings';
 import LineaRapida from './LineaRapida';
 import Analisis from './Analisis';
 import LineaParadas from './LineaParadas';
+import TraerArmado from './TraerArmado';
 
 const nf = new Intl.NumberFormat('es-CL');
 
@@ -196,6 +197,7 @@ export default function App({ usuario, onSalir }) {
   const [trama, setTrama] = useState([]);
   const [conexiones, setConexiones] = useState([]);
   const [funciones, setFunciones] = useState([]);  // funciones de cada línea (personas por puesto)
+  const [armado, setArmado] = useState(false);     // traer el armado del día desde la asistencia
   const [procesos, setProcesos] = useState([]);
   const [monitor, setMonitor] = useState(null);   // paradas del turno (sólo lectura)
   const [procesoId, setProcesoId] = useState(null);
@@ -557,6 +559,29 @@ export default function App({ usuario, onSalir }) {
     } catch (e) {
       setError(e.message);
       return false;
+    }
+  }
+
+  // Después de cargar la asistencia: esas líneas quedan armadas en el turno.
+  // Si son las mismas que ya están armadas, no se toca el proceso: sólo cambia la
+  // dotación (así traer la asistencia no abre un corte nuevo).
+  async function aplicarArmado(ids) {
+    setArmado(false);
+    const iguales = ids.length === idsTurno.length && ids.every(id => idsTurno.includes(id));
+    if (iguales) {
+      await refrescar();
+      setToast({ titulo: 'Armado cargado',
+                 detalle: `${ids.length} ${ids.length === 1 ? 'línea' : 'líneas'} · dotación del día` });
+      return;
+    }
+    const nuevas = ids.filter(id => !idsTurno.includes(id));
+    const ok = await guardarTurnoCon(ids);
+    if (ok) {
+      await refrescar();
+      setToast({ titulo: 'Armado cargado',
+                 detalle: `${ids.length} ${ids.length === 1 ? 'línea' : 'líneas'} · dotación del día` });
+      // con líneas nuevas hay que confirmar la hora de inicio del corte
+      if (nuevas.length) pedirHorasDelCorte();
     }
   }
 
@@ -1913,6 +1938,12 @@ export default function App({ usuario, onSalir }) {
                 🗄 Archivados
               </button>
             )}
+            {puedeSupervisar && (
+              <button className="btn-armado" onClick={() => setArmado(true)}
+                      title="Lee la asistencia del día: líneas y personas de cada una">
+                ⇩ Traer armado del día
+              </button>
+            )}
 
             {lineasAbierto && (
               <div className="lineas-lista">
@@ -2388,6 +2419,15 @@ export default function App({ usuario, onSalir }) {
       )}
 
       {analisis && <Analisis onClose={() => setAnalisis(false)} />}
+
+      {armado && (
+        <TraerArmado
+          lineas={lineas}
+          funciones={funciones}
+          onClose={() => setArmado(false)}
+          onCargar={aplicarArmado}
+        />
+      )}
 
       {lineaRapida && (
         <LineaRapida
