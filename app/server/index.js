@@ -1845,12 +1845,35 @@ app.get('/api/analisis', async (req) => {
          ${baseReal}
         group by 1, 2, 3
         order by minutos desc, paradas desc`, params),
-    q(`select p.maquina_id, m.nombre_corto as nombre, m.nombre as nombre_largo, a.nombre as area,
-              string_agg(distinct l.nombre, ' / ') as lineas,
-              count(*)::int as paradas, coalesce(sum(${min}), 0)::int as minutos,
-              max(p.hora_inicio) as ultima
-         ${baseReal}
-        group by p.maquina_id, m.nombre_corto, m.nombre, a.nombre
+    q(`with par as (
+         -- paradas cargadas sobre el equipo
+         select p.maquina_id, (${min})::numeric as minutos, p.hora_inicio
+           from registro_paradas p
+           join codigos_causa cc on cc.id = p.codigo_causa_id
+          where p.estado <> 'anulada' and not cc.es_planificada
+            and p.hora_inicio >= $1 and p.hora_inicio < $2 ${filtro}
+         union all
+         -- parada de TODA la línea (desabastecimiento, agua, fin de proceso): la sufren
+         -- también los otros equipos de esa línea, aunque la cargada sea una sola
+         select lm.maquina_id,
+                (round(extract(epoch from (coalesce(p.hora_fin, now()) - p.hora_inicio)) / 60))::numeric as minutos,
+                p.hora_inicio
+           from registro_paradas p
+           join codigos_causa cc on cc.id = p.codigo_causa_id
+           join linea_maquinas lm on lm.linea_id = p.linea_id and lm.maquina_id <> p.maquina_id
+          where p.estado <> 'anulada' and not cc.es_planificada and p.alcance = 'linea'
+            and p.hora_inicio >= $1 and p.hora_inicio < $2 ${filtro}
+       )
+       select pr.maquina_id, m.nombre_corto as nombre, m.nombre as nombre_largo, a.nombre as area,
+              (select string_agg(distinct l.nombre, ' / ')
+                 from linea_maquinas lm2 join lineas l on l.id = lm2.linea_id
+                where lm2.maquina_id = m.id) as lineas,
+              count(*)::int as paradas, coalesce(sum(pr.minutos), 0)::int as minutos,
+              max(pr.hora_inicio) as ultima
+         from par pr
+         join maquinas m on m.id = pr.maquina_id
+         join areas a on a.id = m.area_id
+        group by pr.maquina_id, m.id, m.nombre_corto, m.nombre, a.nombre
         order by minutos desc, paradas desc`, params),
     q(`select p.linea_id, coalesce(l.nombre, 'Sin línea · equipos de túnel') as nombre,
               count(*)::int as paradas, coalesce(sum(${min}), 0)::int as minutos
