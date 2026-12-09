@@ -698,27 +698,31 @@ export default function App({ usuario, onSalir }) {
   function pedirHorasDelCorte() {
     // Por defecto, la hora en que se activa. Si la línea ya venía trabajando,
     // la hora se corrige a mano (no se hereda la del armado anterior).
-    setAjustar({ desde: aInput(new Date()), hasta: '' });
+    setAjustar({ desde: aInput(new Date()), hasta: '', linea_id: lineaActual?.linea_id || null });
   }
 
   function abrirAjusteHoras() {
     const t = tiempoLinea(lineaActual);
     setAjustar({
       desde: aInput(t?.desde || new Date()),
-      hasta: t?.hasta ? aInput(t.hasta) : ''
+      hasta: t?.hasta ? aInput(t.hasta) : '',
+      linea_id: lineaActual?.linea_id || null
     });
   }
   async function guardarAjusteHoras() {
     if (!ajustar) return;
     try {
-      await api.ajustarCorte({
+      const r = await api.ajustarCorte({
         desde: new Date(ajustar.desde).toISOString(),
-        hasta: ajustar.hasta ? new Date(ajustar.hasta).toISOString() : null
+        hasta: ajustar.hasta ? new Date(ajustar.hasta).toISOString() : null,
+        linea_id: ajustar.linea_id || null
       });
       setAjustar(null);
       api.monitor().then(setMonitor).catch(() => {});
       await refrescar();
-      setToast({ titulo: 'Horas del corte actualizadas', detalle: 'El informe y el análisis usan este rango' });
+      setToast({ titulo: 'Horas del corte actualizadas',
+                 detalle: r?.parada ? 'Esas horas quedan como detención informada de la línea'
+                                    : 'El informe y el análisis usan este rango' });
     } catch (e) {
       setError(e.message);
     }

@@ -1942,10 +1942,12 @@ app.patch('/api/turnos/corte', async (req, reply) => {
     const t = await q('select id from turnos where id = fn_turno_para(now())');
     if (!t.rowCount) return reply.code(400).send({ error: 'no hay turno activo' });
     const turnoId = t.rows[0].id;
+    // se puede corregir el último corte aunque ya esté cerrado (el turno cierra
+    // el proceso y después se ajustan las horas que informa la planta)
     const c = await q(`select * from turno_procesos
-                        where turno_id = $1 and hasta is null
-                        order by desde desc limit 1`, [turnoId]);
-    if (!c.rowCount) return reply.code(400).send({ error: 'no hay un corte de proceso abierto' });
+                        where turno_id = $1
+                        order by (hasta is null) desc, desde desc limit 1`, [turnoId]);
+    if (!c.rowCount) return reply.code(400).send({ error: 'ese turno todavía no tiene cortes de proceso' });
     const corte = c.rows[0];
     const desde = b.desde ? new Date(b.desde) : new Date(corte.desde);
     const hasta = b.hasta ? new Date(b.hasta) : null;
@@ -1961,7 +1963,35 @@ app.patch('/api/turnos/corte', async (req, reply) => {
                            order by desde desc limit 1)`, [turnoId, desde, corte.id]);
     await q('update turno_procesos set desde = $2, hasta = $3 where id = $1',
       [corte.id, desde, hasta]);
-    return { ok: true, id: corte.id, desde, hasta };
+
+    // Las horas que se cargan a mano en «Horas del corte» son tiempo DETENIDO
+    // que informa el turno: se registra como parada de la línea (si viene linea_id).
+    let parada = null;
+    const lineaId = b.linea_id ? Number(b.linea_id) : null;
+    if (hasta && Number.isInteger(lineaId)) {
+      const maq = await q(`select maquina_id from linea_maquinas
+                            where linea_id = $1 order by (detiene_linea is not true), posicion, rama limit 1`, [lineaId]);
+      if (maq.rowCount) {
+        const causa = await q(`select id from codigos_causa where codigo = 'OPE-DET-INFO'
+                                or lower(descripcion) = 'detención informada' limit 1`);
+        const causaId = causa.rows[0]?.id || null;
+        const ya = await q(`select id from registro_paradas
+                             where linea_id = $1 and hora_inicio = $2 and hora_fin = $3
+                               and estado <> 'anulada' limit 1`, [lineaId, desde.toISOString(), hasta.toISOString()]);
+        if (!ya.rowCount && causaId) {
+          const nueva = await q(`insert into registro_paradas
+              (maquina_id, codigo_causa_id, turno_id, hora_inicio, hora_fin, estado, linea_id,
+               origen, impacto, alcance, comentarios_operador, creado_por)
+              values ($1, $2, $3, $4, $5, 'cerrada', $6, 'web', 'Total', 'linea', $7, $8)
+              returning id`,
+            [maq.rows[0].maquina_id, causaId, turnoId, desde.toISOString(), hasta.toISOString(),
+             lineaId, 'Detención informada al ajustar las horas del corte',
+             texto(req.usuario?.nombre, 80) || 'ajuste de horas']);
+          parada = nueva.rows[0].id;
+        }
+      }
+    }
+    return { ok: true, id: corte.id, desde, hasta, parada };
   } catch (e) {
     return reply.code(400).send({ error: e.message });
   }
