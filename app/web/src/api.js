@@ -115,6 +115,8 @@ export const api = {
   // rendimiento de las despieladoras Trío (base de UPM)
   trioRendimiento: (desde, hasta) => req(`/api/analisis/trio?desde=${desde}&hasta=${hasta}`, { signal: AbortSignal.timeout(12000) }),
   accionParada: (id, b) => req(`/api/paradas/${id}/acciones`, { method: 'POST', body: JSON.stringify(b) }),
+  accionesEquipo: (id) => req(`/api/maquinas/${id}/acciones`),
+  crearAccionEquipo: (id, b) => req(`/api/maquinas/${id}/acciones`, { method: 'POST', body: JSON.stringify(b) }),
   quitarSimulacion: () => req('/api/simulacion', { method: 'DELETE' }),
   historial: (q = '') => req('/api/historial' + q)
 };

@@ -52,6 +52,8 @@ export default function Analisis({ onClose }) {
   const [error, setError] = useState(null);
   const [anotando, setAnotando] = useState(null);  // parada donde se anota
   const [editando, setEditando] = useState(null);  // parada a corregir o eliminar
+  const [accionesEq, setAccionesEq] = useState([]);       // histórico propio del equipo
+  const [nuevaAccion, setNuevaAccion] = useState(null);   // form para anotar una intervención
   const [form, setForm] = useState({ tipo: 'reparacion', detalle: '', responsable: '' });
   const [guardando, setGuardando] = useState(false);
   const [avisoSim, setAvisoSim] = useState(null);
@@ -77,6 +79,23 @@ export default function Analisis({ onClose }) {
   }
 
   useEffect(() => { cargar(); }, [desde, hasta, linea, equipo]);
+  useEffect(() => {
+    if (!equipo) { setAccionesEq([]); return; }
+    let vivo = true;
+    api.accionesEquipo(equipo.id).then(a => { if (vivo) setAccionesEq(a || []); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [equipo]);
+
+  async function guardarAccionEquipo() {
+    if (!equipo || !nuevaAccion?.detalle.trim()) return;
+    try {
+      await api.crearAccionEquipo(equipo.id, nuevaAccion);
+      setNuevaAccion(null);
+      const a = await api.accionesEquipo(equipo.id);
+      setAccionesEq(a || []);
+      await cargar();
+    } catch (e) { setError(e.message); }
+  }
   useEffect(() => {
     let vivo = true;
     let cache = null;
@@ -375,6 +394,48 @@ export default function Analisis({ onClose }) {
                 </button>
               )}
             </section>
+
+            {equipo && (
+              <section className="an-card">
+                <span>Historial de {equipo.nombre} · intervenciones</span>
+                <div className="eq-hist">
+                  {accionesEq.map(a => (
+                    <div className="eq-accion" key={a.id}>
+                      <b>{TIPOS.find(t => t.id === a.tipo)?.texto || a.tipo}</b>
+                      <small>{fechaHora(a.ocurrido_en)}{a.responsable ? ` · ${a.responsable}` : ''}</small>
+                      <span>{a.detalle}</span>
+                    </div>
+                  ))}
+                  {!accionesEq.length && <p className="an-vacio">Todavía no hay intervenciones anotadas a este equipo.</p>}
+                </div>
+                {nuevaAccion ? (
+                  <div className="eq-form">
+                    <label className="an-campo">Qué se hizo
+                      <select value={nuevaAccion.tipo} onChange={e => setNuevaAccion({ ...nuevaAccion, tipo: e.target.value })}>
+                        {TIPOS.map(t => <option key={t.id} value={t.id}>{t.texto}</option>)}
+                      </select>
+                    </label>
+                    <label className="an-campo">Detalle
+                      <input value={nuevaAccion.detalle} autoFocus placeholder="Ej: cambio de cuchilla y ajuste"
+                             onChange={e => setNuevaAccion({ ...nuevaAccion, detalle: e.target.value })} />
+                    </label>
+                    <label className="an-campo">Responsable
+                      <input value={nuevaAccion.responsable} placeholder="Quién lo hizo"
+                             onChange={e => setNuevaAccion({ ...nuevaAccion, responsable: e.target.value })} />
+                    </label>
+                    <div className="confirma-acciones">
+                      <button className="ghost" onClick={() => setNuevaAccion(null)}>Cancelar</button>
+                      <button className="btn-go small" onClick={guardarAccionEquipo}
+                              disabled={!nuevaAccion.detalle.trim()}>Guardar</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button className="an-btn" onClick={() => setNuevaAccion({ tipo: 'reparacion', detalle: '', responsable: '' })}>
+                    ＋ anotar intervención
+                  </button>
+                )}
+              </section>
+            )}
 
             <section className="an-card">
               <span>Por línea</span>

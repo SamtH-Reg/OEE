@@ -1932,6 +1932,11 @@ app.post('/api/paradas/:id/acciones', async (req, reply) => {
       `insert into parada_acciones (parada_id, tipo, detalle, responsable)
        values ($1, $2, $3, $4) returning *`,
       [paradaId, tipo, texto(b.detalle, 500), texto(b.responsable, 80)]);
+    // el equipo guarda su propio histórico, aunque después se borre la parada
+    await q(`insert into equipo_acciones (maquina_id, parada_id, tipo, detalle, responsable, ocurrido_en, creado_por)
+             select p.maquina_id, p.id, $2, $3, $4, now(), $5
+               from registro_paradas p where p.id = $1`,
+      [paradaId, tipo, texto(b.detalle, 500), texto(b.responsable, 80), texto(req.usuario?.nombre, 80)]);
     return r.rows[0];
   } catch (e) {
     return reply.code(400).send({ error: e.message });
@@ -1939,6 +1944,37 @@ app.post('/api/paradas/:id/acciones', async (req, reply) => {
 });
 
 // Lista de acciones de una parada (se usa desde el historial)
+// ---- histórico individual de cada equipo ----
+app.get('/api/maquinas/:id/acciones', async (req) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return [];
+  return (await q(`select a.*, p.hora_inicio as parada_inicio
+                     from equipo_acciones a
+                     left join registro_paradas p on p.id = a.parada_id
+                    where a.maquina_id = $1
+                    order by a.ocurrido_en desc limit 100`, [id])).rows;
+});
+
+app.post('/api/maquinas/:id/acciones', async (req, reply) => {
+  const id = Number(req.params.id);
+  const b = req.body || {};
+  const tipos = ['reparacion', 'cambio_equipo', 'ajuste', 'otro'];
+  if (!Number.isInteger(id)) return reply.code(400).send({ error: 'equipo inválido' });
+  if (!texto(b.detalle)) return reply.code(400).send({ error: 'contá qué se hizo' });
+  try {
+    const r = await q(`insert into equipo_acciones (maquina_id, parada_id, tipo, detalle, responsable, ocurrido_en, creado_por)
+                       values ($1, $2, $3, $4, $5, coalesce($6, now()), $7) returning *`,
+      [id, b.parada_id ? Number(b.parada_id) : null,
+       tipos.includes(b.tipo) ? b.tipo : 'reparacion',
+       texto(b.detalle, 500), texto(b.responsable, 80),
+       b.ocurrido_en ? new Date(b.ocurrido_en).toISOString() : null,
+       texto(req.usuario?.nombre, 80)]);
+    return r.rows[0];
+  } catch (e) {
+    return reply.code(400).send({ error: e.message });
+  }
+});
+
 app.get('/api/paradas/:id/acciones', async (req) => {
   const r = await q('select * from parada_acciones where parada_id = $1 order by ocurrido_en desc',
     [Number(req.params.id)]);
