@@ -709,6 +709,7 @@ export default function App({ usuario, onSalir }) {
       || (monitor?.paradas || []).find(p => p.maquina_id === cuello?.id);
     setAjustar({
       modo: 'equipo',
+      causa: (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion))?.id || '',
       equipo_id: cuello?.id || null,
       desde: aInput(paradaMaq?.hora_inicio || new Date()),
       hasta: paradaMaq?.hora_fin ? aInput(paradaMaq.hora_fin) : '',
@@ -719,12 +720,13 @@ export default function App({ usuario, onSalir }) {
     if (!ajustar) return;
     if (ajustar.modo === 'equipo') {
       try {
-        const causa = (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion));
-        if (!causa) throw new Error('falta la causa «Detención informada» en el catálogo');
+        const causaId = Number(ajustar.causa) ||
+          (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion))?.id;
+        if (!causaId) throw new Error('elegí la causa de la parada');
         const maq = maquinasLinea.find(m => m.id === ajustar.equipo_id);
         await api.crearParada({
           maquina_id: ajustar.equipo_id,
-          codigo_causa_id: causa.id,
+          codigo_causa_id: causaId,
           hora_inicio: new Date(ajustar.desde).toISOString(),
           hora_fin: ajustar.hasta ? new Date(ajustar.hasta).toISOString() : null,
           linea_id: lineaActual?.linea_id || null,
@@ -2265,6 +2267,16 @@ export default function App({ usuario, onSalir }) {
                 ? 'Elegí el equipo y la hora en que estuvo detenido. Si dejás el fin vacío, sigue parado.'
                 : 'Viene con la hora actual: cambiala si la línea ya venía trabajando. Si dejás el fin vacío, sigue en curso.'}
             </p>
+            {ajustar.modo === 'equipo' && (
+              <label className="an-campo">Causa
+                <select value={ajustar.causa ?? ''}
+                        onChange={e => setAjustar({ ...ajustar, causa: e.target.value })}>
+                  {(cat?.causas || []).filter(c => !c.es_planificada).map(c => (
+                    <option key={c.id} value={c.id}>{c.descripcion}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             {ajustar.modo === 'equipo' && (
               <label className="an-campo">Equipo
                 <select value={ajustar.equipo_id ?? ''}

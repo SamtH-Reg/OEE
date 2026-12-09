@@ -1920,3 +1920,6 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 }
 .btn-general:hover{background:#FBE6E4}
 @media (pointer:coarse){ .btn-general{height:46px;font-size:14px} }
+
+/* detalle de la parada debajo de la causa */
+.an-comentario{display:block;font-size:11.5px;line-height:1.35;margin-top:2px;max-width:280px}

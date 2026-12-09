@@ -447,6 +447,7 @@ export default function Analisis({ onClose }) {
                     <td>
                       {p.causa}
                       {p.es_planificada && <em className="an-tag">planificada</em>}
+                      {p.comentario && <small className="an-dim an-comentario">{p.comentario}</small>}
                     </td>
                     <td>{p.minutos}</td>
                     <td>
