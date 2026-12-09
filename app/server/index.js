@@ -330,18 +330,49 @@ app.get('/api/catalogo', async () => {
 
 // ---------------- líneas y tramas ----------------
 app.get('/api/lineas', async () => {
-  const [lineas, trama] = await Promise.all([
-    q('select * from v_linea_estado'),
+  const [lineas, trama, funciones] = await Promise.all([
+    q(`select v.*, l.personas_afectadas
+         from v_linea_estado v join lineas l on l.id = v.linea_id
+        order by v.orden, v.nombre`),
     q(`select lm.linea_id, lm.posicion, lm.rama, lm.detiene_linea, lm.fin_linea, lm.pos_x, lm.pos_y,
               m.id as maquina_id, m.codigo, m.nombre, m.nombre_corto, m.criticidad,
               a.nombre as area
          from linea_maquinas lm
          join maquinas m on m.id = lm.maquina_id
          join areas a on a.id = m.area_id
-        order by lm.linea_id, lm.posicion, lm.rama`)
+        order by lm.linea_id, lm.posicion, lm.rama`),
+    q(`select id, linea_id, nombre, personas, orden
+         from linea_funciones order by linea_id, orden, id`)
   ]);
   const conexiones = await q('select linea_id, desde_maquina_id, hasta_maquina_id from linea_conexiones');
-  return { lineas: lineas.rows, trama: trama.rows, conexiones: conexiones.rows };
+  return { lineas: lineas.rows, trama: trama.rows,
+           conexiones: conexiones.rows, funciones: funciones.rows };
+});
+
+// Funciones de una línea: qué puestos se detienen y con cuánta gente.
+app.put('/api/lineas/:id/funciones', async (req, reply) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return reply.code(400).send({ error: 'línea inválida' });
+  const filas = Array.isArray(req.body?.funciones) ? req.body.funciones : [];
+  const limpias = filas
+    .map((f, i) => ({
+      nombre: String(f?.nombre ?? '').trim().slice(0, 60),
+      personas: Math.max(0, Math.min(999, Math.round(Number(f?.personas) || 0))),
+      orden: i + 1
+    }))
+    .filter(f => f.nombre);
+  try {
+    await q('delete from linea_funciones where linea_id = $1', [id]);
+    if (limpias.length) {
+      await q(`insert into linea_funciones (linea_id, nombre, personas, orden)
+               select $1, t.nombre, t.personas, t.orden
+                 from unnest($2::text[], $3::int[], $4::int[]) as t(nombre, personas, orden)`,
+        [id, limpias.map(f => f.nombre), limpias.map(f => f.personas), limpias.map(f => f.orden)]);
+    }
+    return { ok: true, funciones: limpias };
+  } catch (e) {
+    return reply.code(400).send({ error: e.message });
+  }
 });
 
 // ---------------- equipos repetidos en líneas armadas ----------------
@@ -704,7 +735,8 @@ app.get('/api/historial', async (req) => {
 // ---------------- administración (ajustes) ----------------
 app.get('/api/settings', async () => {
   const [areas, maquinas, lineas, trama, conexiones, especies, productos, recetas, distribucion,
-         causas, categorias, maquinaCausas, etapas, turno, lineasArch] = await Promise.all([
+         causas, categorias, maquinaCausas, etapas, turno, lineasArch,
+         funciones] = await Promise.all([
     q('select id, codigo, nombre, orden, activa from areas order by orden, nombre'),
     q(`select m.id, m.area_id, m.codigo, m.nombre, m.nombre_corto, m.criticidad, m.activa,
               (select count(*) from registro_paradas p where p.maquina_id = m.id)::int as paradas
@@ -729,7 +761,9 @@ app.get('/api/settings', async () => {
     q('select id, proceso_id, cerrado from turnos where id = fn_turno_para(now())'),
     q(`select id, linea_id, linea, proceso, archivada_en, usuario
          from v_lineas_archivadas where reactivada_en is null
-        order by archivada_en desc limit 40`)
+        order by archivada_en desc limit 40`),
+    q(`select id, linea_id, nombre, personas, orden
+         from linea_funciones order by linea_id, orden, id`)
   ]);
   return {
     areas: areas.rows, maquinas: maquinas.rows, lineas: lineas.rows, trama: trama.rows,
@@ -737,6 +771,7 @@ app.get('/api/settings', async () => {
     recetas: recetas.rows, distribucion: distribucion.rows,
     causas: causas.rows, categorias: categorias.rows, maquina_causas: maquinaCausas.rows,
     etapas: etapas.rows, conexiones: conexiones.rows,
+    funciones: funciones.rows,
     turno: turno.rows[0] || null,
     lineas_archivadas: lineasArch.rows
   };

@@ -1210,6 +1210,37 @@ header{
 .line-head.detenida .ln-tiempos b{color:#A82C2C}
 .ln-tiempos em{font-style:normal;font-size:12.5px;color:var(--muted)}
 .ln-acciones{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+
+/* funciones afectadas y personas (detrás de la cabecera de la línea) */
+.ln-funciones{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.ln-funciones em{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.07em;
+  text-transform:uppercase;color:var(--muted)}
+.ln-funciones i{font-style:normal;display:inline-flex;align-items:center;gap:6px;
+  padding:3px 10px;border-radius:999px;border:1px solid #D9E2EA;background:#fff;
+  font:600 12.5px inherit;color:var(--ink)}
+.ln-funciones i b{font:700 12.5px inherit;color:#0C6B3F}
+.line-head.detenida .ln-funciones i b{color:#A82C2C}
+.ln-funciones u{text-decoration:none;font:700 12.5px inherit;color:var(--ink);margin-left:2px}
+
+/* funciones de la línea en el formulario de Ajustes */
+.funciones-form{grid-column:1/-1;margin-top:12px;border-top:1px solid #E4EAF0;padding-top:12px;
+  display:flex;flex-direction:column;gap:6px;min-width:0}
+.funcion-row{display:grid;grid-template-columns:minmax(0,1fr) 84px 34px;gap:6px;min-width:0}
+.funcion-row input{width:100%;min-width:0;height:34px;border:1px solid var(--line2);border-radius:8px;
+  padding:0 9px;font:13px inherit;color:var(--ink)}
+.funcion-row input[type=number]{text-align:right}
+.funcion-row .mini{width:34px;height:34px;border-radius:8px;font-size:15px}
+.funciones-pie{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.funciones-pie .mini{width:auto;height:34px;padding:0 12px;border-radius:9px;
+  font-size:13px;font-weight:600;white-space:nowrap}
+.funciones-pie b{font-size:13px}
+.funciones-pegar{margin-top:10px}
+.funciones-pegar summary{cursor:pointer;font-size:12.5px;color:var(--muted)}
+.funciones-pegar textarea{width:100%;margin-top:6px;border:1px solid var(--line2);border-radius:8px;
+  padding:8px;font:12.5px inherit;resize:vertical}
+.funciones-pegar-pie{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+.funciones-previa{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.funciones-previa span{padding:3px 9px;border-radius:999px;background:#F1F5F8;font-size:12.5px;color:var(--ink)}
 .btn-detener-proceso{
   height:44px;padding:0 16px;border-radius:10px;border:1px solid #C0402F;background:#fff;
   color:#A82C2C;font:600 13.5px inherit;cursor:pointer;

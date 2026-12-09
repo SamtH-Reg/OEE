@@ -7,7 +7,7 @@ const normalizar = (t) =>
   (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 const vacio = {
-  linea: { codigo: '', nombre: '', descripcion: '', activa: true, especie_id: '', producto_id: '' },
+  linea: { codigo: '', nombre: '', descripcion: '', activa: true, especie_id: '', producto_id: '' , funciones: [] },
   maquina: { area_id: '', codigo: '', nombre: '', nombre_corto: '', criticidad: 2, activa: true, causas: [] },
   receta: {
     codigo: '', nombre: '', especie_id: '', producto_id: '', linea_id: '',
@@ -37,6 +37,8 @@ export default function Settings({ onClose, onTrama, onSaved, tabInicial, soloAr
   const [copiar, setCopiar] = useState(null);
   const [copiarMaq, setCopiarMaq] = useState(null);
   const [aviso, setAviso] = useState(null);
+  const [pegado, setPegado] = useState('');      // listado de funciones pegado (nombre + personas)
+  const [previa, setPrevia] = useState(null);    // lo que se va a cargar del listado
 
   async function cargar() {
     try {
@@ -70,7 +72,11 @@ export default function Settings({ onClose, onTrama, onSaved, tabInicial, soloAr
           etapas: (data.etapas || [])
             .filter(e => e.receta_id === item.id)
             .map(e => ({ key: 'e' + e.id, tipo: e.tipo, maquina_id: e.maquina_id,
-                         linea_id: e.linea_id, paralelo: e.paralelo }))
+                         linea_id: e.linea_id, paralelo: e.paralelo })),
+          funciones: tipo === 'linea'
+            ? (data.funciones || []).filter(f => f.linea_id === item.id)
+                .map(f => ({ nombre: f.nombre, personas: f.personas }))
+            : []
         }
       : JSON.parse(JSON.stringify(vacio[tipo]));
     setForm({ tipo, item: item || null, valores: base, error: null });
@@ -79,6 +85,28 @@ export default function Settings({ onClose, onTrama, onSaved, tabInicial, soloAr
   const set = (campo, valor) =>
     setForm(prev => ({ ...prev, valores: { ...prev.valores, [campo]: valor } }));
 
+  // ---- funciones de la línea (puesto + personas) ----
+  const funcionesForm = () => form?.valores?.funciones || [];
+  function setFunciones(lista) {
+    setForm(prev => ({ ...prev, valores: { ...prev.valores, funciones: lista } }));
+  }
+  const agregarFuncion = () => setFunciones([...funcionesForm(), { nombre: '', personas: 0 }]);
+  const quitarFuncion = (i) => setFunciones(funcionesForm().filter((_, k) => k !== i));
+  const setFuncion = (i, campo, valor) =>
+    setFunciones(funcionesForm().map((f, k) => (k === i ? { ...f, [campo]: valor } : f)));
+
+  // Listado pegado: una función por línea, con las personas al lado separadas por
+  // tabulación, punto y coma o coma. Primero se muestra lo que se va a cargar.
+  function leerListado(texto) {
+    return String(texto || '').split(/\r?\n/)
+      .map(t => t.trim()).filter(Boolean)
+      .map(t => {
+        const m = t.match(/^(.*?)[\s;,\t]+(\d{1,3})\s*$/) || t.match(/^(.*)$/);
+        return { nombre: (m[1] || '').trim().slice(0, 60), personas: Number(m[2]) || 0 };
+      })
+      .filter(f => f.nombre && !/^func/i.test(f.nombre));
+  }
+
   async function guardar() {
     const { tipo, item, valores } = form;
     setGuardando(true);
@@ -86,6 +114,11 @@ export default function Settings({ onClose, onTrama, onSaved, tabInicial, soloAr
       let r;
       if (tipo === 'linea') {
         r = item ? await api.editarLinea(item.id, valores) : await api.crearLinea(valores);
+        // las funciones (puesto + personas) se guardan aparte, después de la línea
+        const lineaId = item ? item.id : r.id;
+        await api.guardarFunciones(lineaId, (valores.funciones || [])
+          .filter(f => String(f.nombre || '').trim())
+          .map(f => ({ nombre: String(f.nombre).trim(), personas: Number(f.personas) || 0 })));
       } else if (tipo === 'maquina') {
         // Si cambió el nombre y no tocó el nombre corto, se sincroniza: el corto
         // es el que se ve en la tarjeta de la trama, si no parece que no se guardó.
@@ -402,13 +435,17 @@ export default function Settings({ onClose, onTrama, onSaved, tabInicial, soloAr
             <div className="set-list">
               {data.lineas.map(l => {
                 const n = data.trama.filter(t => t.linea_id === l.id).length;
+                const fs = (data.funciones || []).filter(f => f.linea_id === l.id);
+                const gente = fs.reduce((a, f) => a + (Number(f.personas) || 0), 0);
                 return (
                   <div className={`set-row ${l.activa ? '' : 'off'}`} key={l.id}>
                     <div className="grow">
                       <b>{l.nombre}</b>
                       <small>
                         {[l.especie, l.producto].filter(Boolean).join(' · ') || 'sin especie/producto'}
-                        {' · '}{n} equipos{l.activa ? '' : ' · inactiva'}
+                        {' · '}{n} equipos
+                        {fs.length ? ` · ${fs.length} funciones · ${gente} personas` : ''}
+                        {l.activa ? '' : ' · inactiva'}
                       </small>
                     </div>
                     <button className="btn-ghost" onClick={() => onTrama(l)}>Trama</button>
@@ -801,6 +838,56 @@ export default function Settings({ onClose, onTrama, onSaved, tabInicial, soloAr
                     onChange={e => set('descripcion', e.target.value)} placeholder="Recepción → cocido → empaque" /></label>
                   <label className="check"><input type="checkbox" checked={!!form.valores.activa}
                     onChange={e => set('activa', e.target.checked)} /> Activa</label>
+
+                  <div className="wide funciones-form">
+                    <div className="fallas-h">
+                      Funciones de la línea y personas
+                      <em>es lo que aparece detrás de la cabecera cuando la línea se detiene</em>
+                    </div>
+
+                    {funcionesForm().map((f, i) => (
+                      <div className="funcion-row" key={i}>
+                        <input value={f.nombre} placeholder="abastecimiento, fileteo, recorte…"
+                          onChange={e => setFuncion(i, 'nombre', e.target.value)} />
+                        <input type="number" min="0" max="999" value={f.personas}
+                          onChange={e => setFuncion(i, 'personas', e.target.value)} />
+                        <button type="button" className="mini" title="Quitar esta función"
+                          onClick={() => quitarFuncion(i)}>✕</button>
+                      </div>
+                    ))}
+
+                    {!funcionesForm().length && (
+                      <p className="set-hint">Sin funciones cargadas: la cabecera de la línea no muestra el bloque.</p>
+                    )}
+
+                    <div className="funciones-pie">
+                      <b>{funcionesForm().reduce((a, f) => a + (Number(f.personas) || 0), 0)} personas</b>
+                      <button type="button" className="mini" onClick={agregarFuncion}>＋ agregar función</button>
+                    </div>
+
+                    <details className="funciones-pegar">
+                      <summary>Pegar un listado</summary>
+                      <textarea rows={4} value={pegado} onChange={e => { setPegado(e.target.value); setPrevia(null); }}
+                        placeholder={'ABASTECIMIENTO\t11\nFILETEO\t11\nRECORTE\t11'} />
+                      <div className="funciones-pegar-pie">
+                        <button type="button" className="mini"
+                          onClick={() => setPrevia(leerListado(pegado))}>Ver lo que se carga</button>
+                        {previa && (
+                          <button type="button" className="mini"
+                            onClick={() => { setFunciones(previa); setPrevia(null); setPegado(''); }}>
+                            Cargar {previa.length}
+                          </button>
+                        )}
+                      </div>
+                      {previa && (
+                        <div className="funciones-previa">
+                          {previa.map((f, i) => (
+                            <span key={i}>{f.nombre} · <b>{f.personas}</b></span>
+                          ))}
+                        </div>
+                      )}
+                    </details>
+                  </div>
                 </>
               )}
 

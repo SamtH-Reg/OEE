@@ -78,6 +78,8 @@ export const api = {
   settings: () => req('/api/settings'),
   crearLinea: (b) => req('/api/lineas', { method: 'POST', body: JSON.stringify(b) }),
   editarLinea: (id, b) => req(`/api/lineas/${id}`, { method: 'PUT', body: JSON.stringify(b) }),
+  guardarFunciones: (id, funciones) =>
+    req(`/api/lineas/${id}/funciones`, { method: 'PUT', body: JSON.stringify({ funciones }) }),
   copiarLinea: (id, b) => req(`/api/lineas/${id}/copiar`, { method: 'POST', body: JSON.stringify(b) }),
   eliminarLinea: (id) => req(`/api/lineas/${id}`, { method: 'DELETE' }),
   crearMaquina: (b) => req('/api/maquinas', { method: 'POST', body: JSON.stringify(b) }),

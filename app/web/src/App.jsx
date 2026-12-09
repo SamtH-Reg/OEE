@@ -195,6 +195,7 @@ export default function App({ usuario, onSalir }) {
   const [lineas, setLineas] = useState([]);
   const [trama, setTrama] = useState([]);
   const [conexiones, setConexiones] = useState([]);
+  const [funciones, setFunciones] = useState([]);  // funciones de cada línea (personas por puesto)
   const [procesos, setProcesos] = useState([]);
   const [monitor, setMonitor] = useState(null);   // paradas del turno (sólo lectura)
   const [procesoId, setProcesoId] = useState(null);
@@ -285,6 +286,7 @@ export default function App({ usuario, onSalir }) {
         setLineas(lin.lineas);
         setTrama(lin.trama);
         setConexiones(lin.conexiones || []);
+        setFunciones(lin.funciones || []);
         setProcesos(proc.procesos || []);
         const pid = catFresca.turno?.proceso_id ? Number(catFresca.turno.proceso_id) : null;
         setProcesoId(pid);
@@ -352,6 +354,7 @@ export default function App({ usuario, onSalir }) {
       setLineas(lin.lineas);
       setTrama(lin.trama);
       setConexiones(lin.conexiones || []);
+      setFunciones(lin.funciones || []);
       await guardarTablero({ maquinas: tab.maquinas, lineas: lin.lineas, trama: lin.trama });
       api.monitor().then(setMonitor).catch(() => {});
     } catch { /* sin red: se mantiene lo que hay */ }
@@ -1632,6 +1635,7 @@ export default function App({ usuario, onSalir }) {
       setLineas(lin.lineas);
       setTrama(lin.trama);
       setConexiones(lin.conexiones || []);
+      setFunciones(lin.funciones || []);
       await guardarTablero({ maquinas: tab.maquinas, lineas: lin.lineas, trama: lin.trama });
       try { localStorage.removeItem('borrador-trama-' + editor.linea.linea_id); } catch { /* nada */ }
       setEditor(null);
@@ -2020,6 +2024,19 @@ export default function App({ usuario, onSalir }) {
                         {' '}{fmtMin(t.total)} desde el corte · {fmtMin(t.parada)} en parada
                         {t.cerrado ? ' · proceso cerrado' : ''}
                       </em>
+                    </span>
+                  );
+                })()}
+
+                {(() => {
+                  const fs = funciones.filter(f => f.linea_id === lineaActual.linea_id);
+                  if (!fs.length) return null;
+                  const personas = fs.reduce((a, f) => a + (Number(f.personas) || 0), 0);
+                  return (
+                    <span className="ln-funciones" title="Funciones que se detienen con la línea">
+                      <em>Funciones afectadas</em>
+                      {fs.map(f => <i key={f.id}>{f.nombre} <b>{f.personas}</b></i>)}
+                      <u>{personas} personas</u>
                     </span>
                   );
                 })()}
