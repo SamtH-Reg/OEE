@@ -2422,7 +2422,7 @@ export default function App({ usuario, onSalir }) {
       {armado && (
         <TraerArmado
           lineas={lineas}
-          funciones={funciones}
+          maquinas={maqs}
           onClose={() => setArmado(false)}
           onCargar={aplicarArmado}
         />

@@ -328,6 +328,61 @@ app.get('/api/catalogo', async () => {
   };
 });
 
+// ---------------- asistencia del día (base de UCO) ----------------
+// La asistencia vive en la base de UCO (tabla registros). Se consultan sólo los
+// agregados por línea y función a través de funciones de esa base: no sale ningún
+// nombre ni ficha, únicamente cuántas personas hay en cada puesto.
+const ASIS_URL = process.env.UCO_SUPABASE_URL || null;
+const ASIS_KEY = process.env.UCO_SUPABASE_ANON_KEY || null;
+
+function diaLocal() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Punta_Arenas', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+}
+
+app.get('/api/asistencia', async (req, reply) => {
+  if (!ASIS_URL || !ASIS_KEY) {
+    return reply.code(503).send({ error: 'la asistencia no está configurada (UCO_SUPABASE_URL / UCO_SUPABASE_ANON_KEY)' });
+  }
+  const hoy = diaLocal();
+  const pedida = String(req.query?.fecha || '');
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(pedida) ? pedida : hoy;
+  const cab = { apikey: ASIS_KEY, authorization: `Bearer ${ASIS_KEY}`, 'content-type': 'application/json' };
+  try {
+    const [r, u] = await Promise.all([
+      fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_armado`,
+        { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) }),
+      fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_ultima`,
+        { method: 'POST', headers: cab, body: '{}' })
+    ]);
+    if (!r.ok) return reply.code(502).send({ error: `la asistencia respondió ${r.status}` });
+    const filas = await r.json();
+    const ultima = u.ok ? await u.json() : null;
+    const porLinea = new Map();
+    let exacto = true;
+    for (const f of filas) {
+      const clave = String(f.linea || '').trim().toUpperCase();
+      if (!clave) continue;
+      if (!porLinea.has(clave)) porLinea.set(clave, { linea: clave, personas: 0, funciones: [] });
+      const a = porLinea.get(clave);
+      const total = Number(f.personas_linea);
+      if (Number.isFinite(total)) a.personas = Math.max(a.personas, total);
+      else { a.personas += Number(f.personas) || 0; exacto = false; }
+      a.funciones.push({
+        nombre: String(f.funcion || '').trim().toUpperCase() || 'SIN FUNCIÓN',
+        personas: Number(f.personas) || 0
+      });
+    }
+    return {
+      fecha, hoy, ultima, exacto,
+      lineas: [...porLinea.values()].sort((a, b) => a.linea.localeCompare(b.linea))
+    };
+  } catch (e) {
+    return reply.code(502).send({ error: 'no pude leer la asistencia: ' + e.message });
+  }
+});
+
 // ---------------- líneas y tramas ----------------
 app.get('/api/lineas', async () => {
   const [lineas, trama, funciones] = await Promise.all([
@@ -379,6 +434,14 @@ app.put('/api/lineas/armado', async (req, reply) => {
         }
       }
       hechas.push({ linea_id: id, personas });
+    }
+    // equipos que no pertenecen a una línea (empaque / túnel) pero también tienen gente
+    for (const m of (Array.isArray(req.body?.maquinas) ? req.body.maquinas : [])) {
+      const mid = Number(m?.maquina_id);
+      if (!Number.isInteger(mid)) continue;
+      const personas = Math.max(0, Math.min(9999, Math.round(Number(m?.personas) || 0)));
+      const r = await q('update maquinas set personas_afectadas = $2 where id = $1 returning id', [mid, personas]);
+      if (r.rowCount) hechas.push({ maquina_id: mid, personas });
     }
     return { ok: true, lineas: hechas };
   } catch (e) {

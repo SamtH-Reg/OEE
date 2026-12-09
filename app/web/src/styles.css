@@ -1281,6 +1281,10 @@ header{
 .armado-resumen{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .armado-resumen b{font-size:15px;color:var(--ink)}
 .armado-resumen .dim{color:var(--dim)}
+.armado-estado{padding:16px 2px;color:var(--muted);font-size:13.5px}
+.armado-nota{font-size:12.5px;color:var(--muted);background:var(--panel2);border-radius:9px;padding:8px 10px}
+.armado-sep{flex:1}
+.armado-manual{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
 .armado-tabla{border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .armado-tabla .an-tabla{border:0}
 
