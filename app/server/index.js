@@ -1810,10 +1810,17 @@ app.get('/api/analisis', async (req) => {
   const personas = `case when p.hora_inicio >= timestamptz '2026-12-09 00:00:00-03'
                           and coalesce(l.personas_afectadas, 0) > 0
                          then coalesce(l.personas_afectadas, 0)::numeric
-                              / greatest(1, (select count(*) from linea_maquinas lm2
-                                               join maquinas m3 on m3.id = lm2.maquina_id
-                                              where lm2.linea_id = p.linea_id
-                                                and m3.nombre_corto ilike 'TRIO%'))
+                              / greatest(1, case
+                                  -- detención de TODA la línea (desabastecimiento, agua, fin de
+                                  -- proceso): se detiene la dotación completa de la línea
+                                  when p.alcance = 'linea' then 1
+                                  -- falla de un Trío: se detienen las 3 funciones de la línea y,
+                                  -- si hay dos Tríos en la línea, la gente se reparte
+                                  else (select count(*) from linea_maquinas lm2
+                                          join maquinas m3 on m3.id = lm2.maquina_id
+                                         where lm2.linea_id = p.linea_id
+                                           and m3.nombre_corto ilike 'TRIO%')
+                                end)
                          else 15 end`;
 
   const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas, causaPorEquipo] = await Promise.all([
@@ -1858,7 +1865,7 @@ app.get('/api/analisis', async (req) => {
     q(`select p.id, p.maquina_id, m.nombre_corto as maquina, a.nombre as area,
               p.linea_id, l.nombre as linea, cc.descripcion as causa, cg.nombre as categoria,
               cc.es_planificada, p.estado, p.hora_inicio, p.hora_fin,
-              ${min} as minutos, (${personas})::numeric(6,1) as personas,
+              ${min} as minutos, (${personas})::numeric(6,1) as personas, p.alcance,
               p.comentarios_operador as comentario,
               coalesce((
                 select json_agg(json_build_object('id', x.id, 'tipo', x.tipo, 'detalle', x.detalle,
