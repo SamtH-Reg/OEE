@@ -702,15 +702,42 @@ export default function App({ usuario, onSalir }) {
   }
 
   function abrirAjusteHoras() {
-    const t = tiempoLinea(lineaActual);
+    // Ajuste POR EQUIPO: se registra la parada del equipo elegido con esas horas.
+    const cuello = maquinasLinea.find(m => m.detiene_linea) || maquinasLinea[0];
+    const paradaMaq = (monitor?.paradas || []).find(p => p.maquina_id === cuello?.id && !p.hora_fin)
+      || (monitor?.paradas || []).find(p => p.maquina_id === cuello?.id);
     setAjustar({
-      desde: aInput(t?.desde || new Date()),
-      hasta: t?.hasta ? aInput(t.hasta) : '',
+      modo: 'equipo',
+      equipo_id: cuello?.id || null,
+      desde: aInput(paradaMaq?.hora_inicio || new Date()),
+      hasta: paradaMaq?.hora_fin ? aInput(paradaMaq.hora_fin) : '',
       linea_id: lineaActual?.linea_id || null
     });
   }
   async function guardarAjusteHoras() {
     if (!ajustar) return;
+    if (ajustar.modo === 'equipo') {
+      try {
+        const causa = (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion));
+        if (!causa) throw new Error('falta la causa «Detención informada» en el catálogo');
+        const maq = maquinasLinea.find(m => m.id === ajustar.equipo_id);
+        await api.crearParada({
+          maquina_id: ajustar.equipo_id,
+          codigo_causa_id: causa.id,
+          hora_inicio: new Date(ajustar.desde).toISOString(),
+          hora_fin: ajustar.hasta ? new Date(ajustar.hasta).toISOString() : null,
+          linea_id: lineaActual?.linea_id || null,
+          comentario: 'Horas informadas en el tablero'
+        });
+        setAjustar(null);
+        api.monitor().then(setMonitor).catch(() => {});
+        await refrescar();
+        setToast({ titulo: 'Parada registrada', detalle: `${maq?.nombre_corto || 'equipo'} · ${ajustar.hasta ? 'cerrada' : 'en curso'}` });
+      } catch (e) {
+        setError(e.message);
+      }
+      return;
+    }
     try {
       const r = await api.ajustarCorte({
         desde: new Date(ajustar.desde).toISOString(),
@@ -2223,8 +2250,24 @@ export default function App({ usuario, onSalir }) {
       {ajustar && (
         <div className="confirma-capa" onClick={() => setAjustar(null)}>
           <div className="confirma" onClick={e => e.stopPropagation()}>
-            <h3>Horas del corte</h3>
-            <p>Viene con la hora actual: cambiala si la línea ya venía trabajando. Si dejás el fin vacío, sigue en curso.</p>
+            <h3>{ajustar.modo === 'equipo' ? 'Horas de la parada' : 'Horas del corte'}</h3>
+            <p>
+              {ajustar.modo === 'equipo'
+                ? 'Elegí el equipo y la hora en que estuvo detenido. Si dejás el fin vacío, sigue parado.'
+                : 'Viene con la hora actual: cambiala si la línea ya venía trabajando. Si dejás el fin vacío, sigue en curso.'}
+            </p>
+            {ajustar.modo === 'equipo' && (
+              <label className="an-campo">Equipo
+                <select value={ajustar.equipo_id ?? ''}
+                        onChange={e => setAjustar({ ...ajustar, equipo_id: Number(e.target.value) })}>
+                  {maquinasLinea.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.nombre_corto}{m.detiene_linea ? ' · cuello' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="an-campo">Desde
               <input type="datetime-local" value={ajustar.desde}
                      onChange={e => setAjustar({ ...ajustar, desde: e.target.value })} />
