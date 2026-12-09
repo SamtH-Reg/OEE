@@ -198,6 +198,7 @@ export default function App({ usuario, onSalir }) {
   const [conexiones, setConexiones] = useState([]);
   const [funciones, setFunciones] = useState([]);  // funciones de cada línea (personas por puesto)
   const [armado, setArmado] = useState(false);     // traer el armado del día desde la asistencia
+  const [menuProc, setMenuProc] = useState(false); // menú de acciones del proceso (⋯)
   const [procesos, setProcesos] = useState([]);
   const [monitor, setMonitor] = useState(null);   // paradas del turno (sólo lectura)
   const [procesoId, setProcesoId] = useState(null);
@@ -1927,22 +1928,29 @@ export default function App({ usuario, onSalir }) {
             </button>
 
             {puedeSupervisar && (
-            <button className="btn-linea-nueva"
-                    onClick={() => abrirLineaRapida([])}>
-              ＋ Armar línea nueva
-            </button>
-            )}
-            {puedeSupervisar && (
-              <button className="btn-archivados" onClick={() => setAjustes('archivados')}
-                      title="Ver los procesos archivados">
-                🗄 Archivados
-              </button>
-            )}
-            {puedeSupervisar && (
-              <button className="btn-armado" onClick={() => setArmado(true)}
-                      title="Lee la asistencia del día: líneas y personas de cada una">
-                ⇩ Traer armado del día
-              </button>
+              <div className="proc-acciones">
+                <button className="proc-btn" onClick={() => abrirLineaRapida([])}
+                        title="Armar una línea nueva con sus equipos">
+                  ＋ Línea
+                </button>
+                <div className="proc-mas">
+                  <button className={`proc-btn solo-icono ${menuProc ? 'on' : ''}`}
+                          onClick={() => setMenuProc(v => !v)} aria-expanded={menuProc}
+                          aria-label="Más acciones" title="Más acciones">
+                    ⋯
+                  </button>
+                  {menuProc && (
+                    <div className="proc-menu" onMouseLeave={() => setMenuProc(false)}>
+                      <button onClick={() => { setMenuProc(false); setArmado(true); }}>
+                        ⇩ Traer armado del día
+                      </button>
+                      <button onClick={() => { setMenuProc(false); setAjustes('archivados'); }}>
+                        🗄 Archivados
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
             )}
 
             {lineasAbierto && (
@@ -1985,10 +1993,12 @@ export default function App({ usuario, onSalir }) {
               </div>
             )}
 
-            <button className="btn-guardar-proc ancho" onClick={guardarProcesoTurno}
-                    disabled={!lineasSel.length || !cambiosPendientes || turnoCerrado || !puedeSupervisar}>
-              {cambiosPendientes ? 'Guardar cambios' : 'Guardado'}
-            </button>
+            {puedeSupervisar && cambiosPendientes && (
+              <button className="btn-guardar-proc ancho" onClick={guardarProcesoTurno}
+                      disabled={!lineasSel.length || turnoCerrado}>
+                Guardar cambios
+              </button>
+            )}
           </div>
 
           {/* Las líneas ya guardadas en el turno: se toca una y se registran las fallas ahí */}
@@ -2013,16 +2023,6 @@ export default function App({ usuario, onSalir }) {
                 );
               })}
             </>
-          )}
-
-          {lineaActual && puedeSupervisar && (
-            <button className="btn-edit" onClick={() => abrirEditor()}>
-              <svg viewBox="0 0 24 24">
-                <path d="M4 20h4.5L19 9.5 14.5 5 4 15.5V20Z" />
-                <path d="m13.5 6 4.5 4.5" />
-              </svg>
-              Editar trama
-            </button>
           )}
 
           <div className="side-foot">
@@ -2099,11 +2099,10 @@ export default function App({ usuario, onSalir }) {
                           title="Corregir desde/hasta del corte de proceso">Ajustar horas</button>
                   )}
                   {puedeSupervisar && (
-                  <button className="btn-archivar" onClick={() => { setAcciones(false); archivarLinea(); }}
-                          title="Cierra el proceso de esta línea y la saca del turno">
-                    Archivar
-                  </button>
+                  <button className="btn-editar-trama" onClick={() => { setAcciones(false); abrirEditor(); }}
+                          title="Editar los equipos y las conexiones de esta línea">Editar trama</button>
                   )}
+
                   {procesoId && (
                     <button className="volver-planta" onClick={() => { setAcciones(false); setSel('p:' + procesoId); }}>
                       ← Tablero en vivo

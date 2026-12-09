@@ -74,9 +74,9 @@ header{
 .net.off{background:var(--plan-bg);border-color:#EBD6A6;color:#7A5610}
 .net.off i{background:#D89A1E;box-shadow:0 0 0 4px rgba(216,154,30,.18)}
 .net .dim{color:#B9C7D4}
-.clock{text-align:right;line-height:1.05}
-.clock b{font-size:34px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
-.clock span{display:block;font-size:12px;color:var(--muted);letter-spacing:1.1px;text-transform:uppercase}
+.clock{text-align:right;line-height:1.05;flex:0 0 auto;margin-left:auto}
+.clock b{font-size:34px;font-variant-numeric:tabular-nums;letter-spacing:-.5px;white-space:nowrap}
+.clock span{display:block;font-size:12px;color:var(--muted);letter-spacing:1.1px;text-transform:uppercase;white-space:nowrap}
 
 /* ---------------- avisos ---------------- */
 .aviso{
@@ -324,6 +324,12 @@ header{
 .toast button:hover{background:#E7EEF6}
 
 /* ---------------- tablet vertical / pantallas chicas ---------------- */
+@media (max-width:1400px){
+  .clock b{font-size:27px}
+}
+@media (max-width:1360px){
+  .hint{display:none}
+}
 @media (max-width:1180px){
   .board{grid-template-columns:repeat(3,minmax(0,1fr))}
   .hint{display:none}
@@ -341,6 +347,9 @@ header{
   .causes{grid-template-columns:1fr}
   .clock{display:none}
   .brand span{max-width:150px}
+  /* en tablet vertical el logo alcanza: se libera el ancho para los botones */
+  .brand > div:not(.mark){display:none}
+  .btn-general{padding:0 12px}
 }
 @media print{
   body{background:#fff}
@@ -1104,6 +1113,38 @@ header{
   color:var(--accent);font:600 13.5px inherit;cursor:pointer;
 }
 .btn-linea-nueva:hover{background:var(--accent-bg);border-color:var(--accent)}
+
+/* acciones del proceso: una sola fila (linea nueva + menu) */
+.proc-acciones{display:flex;gap:8px;margin-top:8px;position:relative}
+.proc-btn{
+  height:42px;padding:0 14px;border-radius:10px;border:1px dashed var(--line2);background:#fff;
+  color:var(--accent);font:600 13.5px inherit;cursor:pointer;flex:1;white-space:nowrap
+}
+.proc-btn:hover{background:var(--accent-bg);border-color:var(--accent)}
+.proc-btn.solo-icono{flex:0 0 46px;padding:0;font-size:20px;line-height:1;color:var(--muted);
+  border-style:solid}
+.proc-btn.solo-icono.on{background:var(--panel2);color:var(--ink)}
+.proc-mas{position:relative;display:flex}
+.proc-menu{
+  position:absolute;top:48px;right:0;z-index:60;min-width:230px;padding:6px;
+  display:flex;flex-direction:column;gap:2px;border-radius:12px;border:1px solid var(--border);
+  background:var(--panel);box-shadow:0 22px 44px -22px rgba(15,27,39,.45)
+}
+.proc-menu button{
+  height:44px;padding:0 12px;border:0;border-radius:9px;background:transparent;text-align:left;
+  font:600 13.5px inherit;color:var(--ink);cursor:pointer;white-space:nowrap
+}
+.proc-menu button:hover{background:var(--panel2)}
+
+/* en la tablet no hay teclado: el recordatorio de las teclas no se muestra */
+@media (pointer:coarse){ .hint{display:none} }
+
+/* editar la trama desde el menú de la línea */
+.btn-editar-trama{
+  height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line2);background:#fff;
+  color:var(--ink);font:600 13.5px inherit;cursor:pointer;
+}
+.btn-editar-trama:hover{background:var(--panel2)}
 
 .lr-nombre{display:flex;flex-direction:column;gap:6px;font:600 13px inherit;color:var(--muted)}
 .lr-nombre input{
