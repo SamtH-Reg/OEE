@@ -40,6 +40,53 @@ function Barras({ filas, max, sufijo = '', anchoEtiqueta = 120, alto = 16 }) {
   );
 }
 
+// Gráfico de operadores como el del panel de UPM: barra azul con el rendimiento,
+// marca verde en el óptimo de cada uno y la meta como línea roja punteada.
+function GraficoOperadores({ filas, meta }) {
+  const max = Math.max(meta + 4, ...filas.map(f => f.acum || 0));
+  const min = Math.max(0, Math.floor((meta - 10) / 5) * 5);   // eje desde 75
+  const tope = Math.ceil((max + 1) / 5) * 5;
+  const pct = (v) => Math.max(0, Math.min(100, ((v - min) / (tope - min)) * 100));
+  const marcas = [];
+  for (let v = Math.ceil(min / 5) * 5; v <= tope; v += 5) marcas.push(v);
+
+  return (
+    <div className="pdf-op-graf">
+      <div className="pdf-op-fila pdf-op-cab">
+        <span />
+        <span className="pdf-op-pista">
+          <em className="pdf-op-meta-lbl" style={{ left: `${pct(meta)}%` }}>Meta ≥ {meta}%</em>
+        </span>
+        <span />
+      </div>
+      {filas.map(f => {
+        const w = pct(f.acum || 0);
+        const dentro = w > 72;   // si la barra llega al borde, el número va adentro
+        return (
+          <div className="pdf-op-fila" key={f.codigo || f.operador}>
+            <span className="pdf-op-nombre">{nombreCorto(f.operador)}</span>
+            <span className="pdf-op-pista" style={{ '--meta': `${pct(meta)}%` }}>
+              <i className="pdf-op-barra" style={{ width: `${w}%` }} />
+              <b className={`pdf-op-val ${dentro ? 'dentro' : ''}`} style={{ left: `${w}%` }}>{n1(f.acum)}</b>
+              {f.optimo != null && <u className="pdf-op-tick" style={{ left: `${pct(f.optimo)}%` }} />}
+            </span>
+            <span />
+          </div>
+        );
+      })}
+      <div className="pdf-op-fila pdf-op-eje">
+        <span />
+        <span className="pdf-op-pista">
+          {marcas.map(v => (
+            <em key={v} style={{ left: `${pct(v)}%` }}>{v}</em>
+          ))}
+        </span>
+        <span />
+      </div>
+    </div>
+  );
+}
+
 export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   const r = data?.resumen;
   const personasAfectadas = (() => {
@@ -202,18 +249,10 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
               ))}
             </tbody>
           </table>
-          <p className="pdf-nota" style={{ marginTop: 6 }}>Rendimiento acumulado por operador · la marca verde es el óptimo de cada uno y la línea punteada, la meta de {meta}%</p>
-          <Barras
-            filas={operadores.map(o => ({
-              etiqueta: nombreCorto(o.operador),
-              valor: o.acum || 0,
-              texto: n1(o.acum),
-              marca: o.optimo,
-              meta
-            }))}
-            max={Math.max(meta + 8, maxOper)}
-            anchoEtiqueta={140}
-          />
+          <GraficoOperadores filas={operadores} meta={meta} />
+          <p className="pdf-nota" style={{ marginTop: 4 }}>
+            Barra: rendimiento acumulado del operador · marca verde: su óptimo (100 % de operatividad) · línea roja punteada: meta de {meta}%.
+          </p>
           <div className="pdf-leyenda">
             <b>Cómo se lee</b>
             <ul>

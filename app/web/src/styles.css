@@ -1139,6 +1139,24 @@ header{
 /* en la tablet no hay teclado: el recordatorio de las teclas no se muestra */
 @media (pointer:coarse){ .hint{display:none} }
 
+/* gráfico de operadores del informe (estilo panel UPM) */
+.pdf-op-graf{margin:6px 0 2px}
+.pdf-op-fila{display:grid;grid-template-columns:132px 1fr 10px;align-items:center;gap:8px;min-height:22px}
+.pdf-op-nombre{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#22303c}
+.pdf-op-pista{position:relative;height:15px}
+.pdf-op-pista::before{content:'';position:absolute;left:var(--meta,85%);top:-11px;bottom:-11px;
+  border-left:1.4px dashed #C0392B;opacity:.85}
+.pdf-op-barra{position:absolute;left:0;top:1px;bottom:1px;background:#2A8FA8;border-radius:2px}
+.pdf-op-val{position:absolute;top:0;margin-left:5px;font-size:9.5px;font-weight:600;color:#3b4b5a;line-height:15px;white-space:nowrap}
+.pdf-op-val.dentro{color:#fff;transform:translateX(calc(-100% - 5px))}
+.pdf-op-tick{position:absolute;top:-1px;bottom:-1px;width:2.5px;background:#1F9D55;border-radius:2px}
+.pdf-op-cab{min-height:16px}
+.pdf-op-meta-lbl{position:absolute;top:-6px;transform:translateX(-50%);font-style:normal;
+  font-size:9px;font-weight:700;color:#C0392B;white-space:nowrap}
+.pdf-op-eje{margin-top:2px;min-height:12px}
+.pdf-op-eje em{position:absolute;top:0;transform:translateX(-50%);font-style:normal;font-size:8.5px;color:#8794a3}
+.pdf-op-eje .pdf-op-pista{border-top:1px solid #dfe6ec;height:12px}
+
 /* editar la trama desde el menú de la línea */
 .btn-editar-trama{
   height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line2);background:#fff;
