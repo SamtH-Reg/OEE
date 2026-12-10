@@ -43,8 +43,12 @@ function Barras({ filas, max, sufijo = '', anchoEtiqueta = 120, alto = 16 }) {
 // Gráfico de operadores como el del panel de UPM: barra azul con el rendimiento,
 // marca verde en el óptimo de cada uno y la meta como línea roja punteada.
 function GraficoOperadores({ filas, meta }) {
-  const max = Math.max(meta + 4, ...filas.map(f => f.acum || 0));
-  const min = Math.max(0, Math.floor((meta - 10) / 5) * 5);   // eje desde 75
+  // El eje arranca en el múltiplo de 5 por debajo del peor operador: si se abre de más
+  // (75) todas las barras parecen iguales y los números no se leen.
+  const valores = filas.map(f => f.acum || 0).filter(v => v > 0);
+  const menor = Math.min(meta, ...valores);
+  const max = Math.max(meta + 3, ...valores);
+  const min = Math.max(0, Math.floor((menor - 0.5) / 5) * 5);
   const tope = Math.ceil((max + 1) / 5) * 5;
   const pct = (v) => Math.max(0, Math.min(100, ((v - min) / (tope - min)) * 100));
   const marcas = [];
@@ -68,6 +72,10 @@ function GraficoOperadores({ filas, meta }) {
             <span className="pdf-op-pista" style={{ '--meta': `${pct(meta)}%` }}>
               <i className="pdf-op-barra" style={{ width: `${w}%` }} />
               <b className={`pdf-op-val ${dentro ? 'dentro' : ''}`} style={{ left: `${w}%` }}>{n1(f.acum)}</b>
+              {/* el óptimo se une al extremo de la barra con una guía, así la fila se lee de corrido */}
+              {f.optimo != null && w > 0 && pct(f.optimo) > w && (
+                <s className="pdf-op-guia" style={{ left: `${w}%`, width: `${pct(f.optimo) - w}%` }} />
+              )}
               {f.optimo != null && <u className="pdf-op-tick" style={{ left: `${pct(f.optimo)}%` }} />}
             </span>
             <span />
