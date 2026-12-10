@@ -1825,6 +1825,11 @@ export default function App({ usuario, onSalir }) {
     return (
       <button className={`tile ${est.tipo}`} onClick={() => tocar(m, est)}>
         {conPosicion && m.posicion && <span className="code">Etapa {m.posicion}</span>}
+        {m.personas_afectadas > 0 && (
+          <span className="pers" title="Personas en este equipo (asistencia del día)">
+            {m.personas_afectadas} pers.
+          </span>
+        )}
         <span className="name">{m.nombre_corto}</span>
         <span className="state">{est.tipo === 'plan' ? `◷ ${est.p.causa}` : texto}</span>
         {est.tipo === 'stop' && <span className="pulse" />}

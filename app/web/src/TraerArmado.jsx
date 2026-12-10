@@ -10,7 +10,9 @@ const norm = (t) => String(t ?? '')
 
 // La letra o el número con que la línea del tablero se reconoce: "LÍNEA A · …" -> A.
 function claveDeLinea(nombre) {
-  const m = /LINEA\s*[-_ ]?\s*([A-Z0-9]{1,2})\b/.exec(norm(nombre));
+  const n = norm(nombre);
+  if (/^EMPAQUE\b/.test(n)) return 'EMPAQUE';        // línea de empaque / túnel
+  const m = /LINEA\s*[-_ ]?\s*([A-Z0-9]{1,2})\b/.exec(n);
   return m ? m[1] : null;
 }
 
@@ -83,26 +85,19 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     return m;
   }, [lineas]);
 
-  // empaque / túnel: el equipo que no pertenece a una línea
-  const tunel = useMemo(
-    () => maquinas.find(m => /TUNEL|TÚNEL/i.test(m.nombre_corto || '')) || null,
-    [maquinas]
-  );
-
   // arma la tabla que se muestra: asistencia -> línea (o equipo) del tablero
   function cruzar(filasAsis) {
     return filasAsis.map(f => {
       // la API devuelve `linea`; el listado pegado a mano, `clave`
       const clave = String(f.clave || f.linea || '').trim().toUpperCase();
       const linea = porClave.get(clave) || null;
-      const esEmpaque = /^EMPAQUE/.test(clave);
       return {
         ...f,
         clave,
-        nombre: linea ? linea.nombre : (esEmpaque ? 'Empaque · Túnel IQF' : `Línea ${clave}`),
+        nombre: linea ? linea.nombre : `Línea ${clave}`,
         linea_id: linea ? linea.linea_id : null,
-        maquina_id: !linea && esEmpaque && tunel ? tunel.id : null,
-        enSistema: !!linea || (!linea && esEmpaque && !!tunel)
+        maquina_id: null,
+        enSistema: !!linea
       };
     });
   }
@@ -121,7 +116,17 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
         else d = atrasado;
       }
       setDatos(d);
-      setFilas(cruzar(d.lineas));
+      // las máquinas de empaque vienen mapeadas a funciones de la asistencia
+      setFilas([...cruzar(d.lineas), ...(d.equipos || []).map(e => ({
+        equipo: true,
+        clave: 'EQ',
+        nombre: e.nombre,
+        personas: e.personas,
+        funciones: e.funciones || [],
+        linea_id: null,
+        maquina_id: e.maquina_id,
+        enSistema: true
+      }))]);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -163,8 +168,9 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
   }
 
   const enTablero = filas.filter(f => f.enSistema);
-  const nuevas = enTablero.filter(f => f.linea_id && !armadas.includes(f.linea_id));
-  const total = enTablero.reduce((a, f) => a + f.personas, 0);
+  const lineasOk = enTablero.filter(f => f.linea_id);
+  const nuevas = lineasOk.filter(f => !armadas.includes(f.linea_id));
+  const total = lineasOk.reduce((a, f) => a + f.personas, 0);
   const fuera = filas.filter(f => !f.enSistema);
 
   return (
@@ -185,7 +191,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
           <>
             <div className="armado-resumen">
               <b>{total} personas</b>
-              <span>{enTablero.length} {enTablero.length === 1 ? 'línea' : 'líneas'}</span>
+              <span>{lineasOk.length} {lineasOk.length === 1 ? 'línea' : 'líneas'}</span>
               {datos.fecha && <span className="dim">asistencia del {datos.fecha}</span>}
               {datos.manual && <span className="dim">listado pegado a mano</span>}
               {datos.ultima && datos.fecha && datos.ultima !== datos.fecha &&
@@ -207,8 +213,8 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
                 </thead>
                 <tbody>
                   {filas.map(f => (
-                    <tr key={f.clave} className={f.enSistema ? '' : 'an-dim'}>
-                      <td><b>{f.clave}</b></td>
+                    <tr key={f.clave + (f.maquina_id || '') + (f.nombre || '')} className={f.enSistema ? '' : 'an-dim'}>
+                      <td><b>{f.equipo ? 'EQ' : f.clave}</b></td>
                       <td>{f.enSistema ? f.nombre : <em>no existe en el tablero</em>}</td>
                       <td>{f.personas}</td>
                       <td>

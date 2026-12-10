@@ -379,8 +379,26 @@ app.get('/api/asistencia', async (req, reply) => {
     const horaInicio = String(filas.find(f => f && f.inicio)?.inicio || '');
     const inicio = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(horaInicio)
       ? `${horaInicio}:00-03:00` : null;
+    // Equipos que se alimentan de funciones de la asistencia (empaque): cada máquina
+    // suma las personas de las funciones que tiene mapeadas en maquinas.funciones_asistencia.
+    let equipos = [];
+    try {
+      const mapa = await q(`select id, nombre_corto, funciones_asistencia
+                              from maquinas where funciones_asistencia is not null and activa`);
+      equipos = mapa.rows.map((m) => {
+        const buscadas = (m.funciones_asistencia || []).map((f) => String(f).toUpperCase().trim());
+        const usadas = filas.filter((f) => buscadas.includes(String(f.funcion || '').toUpperCase().trim()));
+        return {
+          maquina_id: m.id,
+          nombre: m.nombre_corto,
+          personas: usadas.reduce((a, f) => a + (Number(f.personas) || 0), 0),
+          funciones: usadas.map((f) => ({ nombre: f.funcion, personas: Number(f.personas) || 0 }))
+        };
+      }).filter((e) => e.personas > 0);
+    } catch { equipos = []; }
+
     return {
-      fecha, hoy, ultima, exacto, inicio,
+      fecha, hoy, ultima, exacto, inicio, equipos,
       lineas: [...porLinea.values()].sort((a, b) => a.linea.localeCompare(b.linea))
     };
   } catch (e) {
@@ -414,7 +432,10 @@ app.get('/api/lineas', async () => {
 // las personas para que los indicadores salgan con la gente real del día.
 app.put('/api/lineas/armado', async (req, reply) => {
   const filas = Array.isArray(req.body?.lineas) ? req.body.lineas : [];
-  if (!filas.length) return reply.code(400).send({ error: 'no hay líneas para cargar' });
+  const maquinasArmado = Array.isArray(req.body?.maquinas) ? req.body.maquinas : [];
+  if (!filas.length && !maquinasArmado.length) {
+    return reply.code(400).send({ error: 'no hay líneas ni equipos para cargar' });
+  }
   const hechas = [];
   try {
     for (const f of filas) {
@@ -441,7 +462,7 @@ app.put('/api/lineas/armado', async (req, reply) => {
       hechas.push({ linea_id: id, personas });
     }
     // equipos que no pertenecen a una línea (empaque / túnel) pero también tienen gente
-    for (const m of (Array.isArray(req.body?.maquinas) ? req.body.maquinas : [])) {
+    for (const m of maquinasArmado) {
       const mid = Number(m?.maquina_id);
       if (!Number.isInteger(mid)) continue;
       const personas = Math.max(0, Math.min(9999, Math.round(Number(m?.personas) || 0)));
@@ -695,6 +716,7 @@ app.get('/api/tablero', async () => {
            a.nombre as area, a.orden as area_orden,
            pr.linea_id, pr.posicion, pr.detiene_linea,
            p.uuid_cliente, p.causa, p.categoria, p.es_planificada,
+           m.personas_afectadas, m.funciones_asistencia,
            p.hora_inicio, p.duracion_minutos, p.impacto, p.alcance,
            af.parada_uuid as af_uuid, af.causa as af_causa,
            (select mm.nombre_corto from maquinas mm where mm.id = af.origen_id) as af_origen,
