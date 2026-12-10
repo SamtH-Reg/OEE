@@ -13,6 +13,12 @@ import TraerArmado from './TraerArmado';
 
 const nf = new Intl.NumberFormat('es-CL');
 
+// "RETIRO DE ESPINAS" -> "Retiro de espinas" (sólo para mostrar)
+const CONECTORES = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'en']);
+const nombreFuncion = (n) => String(n || '').toLowerCase().split(/\s+/).filter(Boolean)
+  .map((w, i) => (i > 0 && CONECTORES.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+  .join(' ');
+
 // Zoom con dos dedos (tablet) sobre un contenedor: pellizcar acerca/aleja y el
 // doble toque vuelve al 100 %. El desplazamiento queda a cargo del scroll nativo.
 function usePinch(setScale, { min = 0.4, max = 2.4, getScale } = {}) {
@@ -2061,11 +2067,18 @@ export default function App({ usuario, onSalir }) {
                   const fs = funciones.filter(f => f.linea_id === lineaActual.linea_id);
                   if (!fs.length) return null;
                   const personas = fs.reduce((a, f) => a + (Number(f.personas) || 0), 0);
+                  const ordenadas = [...fs].sort((a, b) => (b.personas || 0) - (a.personas || 0));
+                  const tope = 5;   // se ven las cinco más grandes; el resto, en el detalle
+                  const visibles = ordenadas.slice(0, tope);
+                  const resto = ordenadas.length - visibles.length;
+                  const detalle = ordenadas.map(f => `${nombreFuncion(f.nombre)} ${f.personas}`).join(' · ');
                   return (
-                    <span className="ln-funciones" title="Funciones que se detienen con la línea">
-                      <em>Funciones afectadas</em>
-                      {fs.map(f => <i key={f.id}>{f.nombre} <b>{f.personas}</b></i>)}
-                      <u>{personas} personas</u>
+                    <span className="ln-dotacion" title={`Asistencia de hoy: ${detalle}`}>
+                      <b>{personas} personas</b>
+                      <em>
+                        {visibles.map(f => `${nombreFuncion(f.nombre)} ${f.personas}`).join(' · ')}
+                        {resto > 0 ? ` · y ${resto} más` : ''}
+                      </em>
                     </span>
                   );
                 })()}

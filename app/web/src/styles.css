@@ -1288,16 +1288,11 @@ header{
 .armado-tabla{border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .armado-tabla .an-tabla{border:0}
 
-/* funciones afectadas y personas (detrás de la cabecera de la línea) */
-.ln-funciones{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
-.ln-funciones em{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.07em;
-  text-transform:uppercase;color:var(--muted)}
-.ln-funciones i{font-style:normal;display:inline-flex;align-items:center;gap:6px;
-  padding:3px 10px;border-radius:999px;border:1px solid #D9E2EA;background:#fff;
-  font:600 12.5px inherit;color:var(--ink)}
-.ln-funciones i b{font:700 12.5px inherit;color:#0C6B3F}
-.line-head.detenida .ln-funciones i b{color:#A82C2C}
-.ln-funciones u{text-decoration:none;font:700 12.5px inherit;color:var(--ink);margin-left:2px}
+/* dotación de la línea y su reparto por función (detrás de la cabecera) */
+.ln-dotacion{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-top:6px;
+  font-size:12.5px;line-height:1.5;color:var(--muted)}
+.ln-dotacion b{font-size:13.5px;color:var(--ink);letter-spacing:-.1px}
+.ln-dotacion em{font-style:normal}
 
 /* funciones de la línea en el formulario de Ajustes */
 .funciones-form{grid-column:1/-1;margin-top:12px;border-top:1px solid #E4EAF0;padding-top:12px;
