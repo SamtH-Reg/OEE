@@ -11,6 +11,15 @@ const fmtMin = (m) => {
 };
 const dia = (v) => new Date(v).toLocaleDateString('es-CL', { day: '2-digit', month: 'short' });
 const hhmm = (v) => new Date(v).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+// "AGUILAR VASQUEZ GABRIEL ANTONIO" -> "Gabriel Aguilar" (nombre + primer apellido)
+const nombreCorto = (t) => {
+  const p = String(t || '').trim().split(/\s+/).filter(Boolean).map(w => w.charAt(0) + w.slice(1).toLowerCase());
+  if (p.length < 3) return p.join(' ');
+  // el maestro viene 'APELLIDO APELLIDO NOMBRE(S)': se muestra nombre + primer apellido
+  return `${p[2]} ${p[0]}`;
+};
+const pp = (v) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}${n1(Math.abs(v)).replace('%', '')}`);
+const ddmm = (v) => new Date(`${String(v).slice(0, 10)}T12:00:00`).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' });
 
 // barras horizontales genéricas
 function Barras({ filas, max, sufijo = '', anchoEtiqueta = 120, alto = 16 }) {
@@ -47,6 +56,8 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   const porTurno = data?.porTurno || [];
   const dias = data?.porDia || [];
   const historial = data?.historial || [];
+  const operadores = data?.operadores || [];
+  const maxOper = Math.max(1, ...operadores.map(o => o.acum || 0));
 
   const peorEquipo = [...porEquipo].sort((a, b) => (b.paradas - a.paradas) || (b.minutos - a.minutos))[0] || null;
   const peorLinea = [...porLinea].sort((a, b) => b.minutos - a.minutos)[0] || null;
@@ -146,6 +157,65 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
           </>
         ) : <p className="pdf-nota">Sin datos de despieladoras en el rango.</p>}
       </section>
+
+      {/* operatividad por operador (viene de UPM-UCO) */}
+      {operadores.length > 0 && (
+        <section className="pdf-seccion">
+          <h2>
+            Operatividad por operador
+            <span className="pdf-h2-dato">rendimiento acumulado ÷ su óptimo · meta {meta}%</span>
+          </h2>
+          <table className="pdf-tabla">
+            <thead>
+              <tr>
+                <th>Operador</th><th>Tríos que opera</th><th>Muestras</th><th>Día {ddmm(hasta)}</th>
+                <th>Rend. acum.</th><th>Óptimo</th><th>Operatividad</th>
+                <th>Brecha {meta}% (pp)</th><th>Brecha vs mejor (pp)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {operadores.map((o, i) => (
+                <tr key={o.codigo || o.operador} className={i === 0 ? 'pdf-top' : ''}>
+                  <td><b>{nombreCorto(o.operador)}</b></td>
+                  <td>{o.maquinas.map(n => `Trío ${n}`).join(', ')}</td>
+                  <td>{o.n}</td>
+                  <td>{n1(o.dia)}</td>
+                  <td><b>{n1(o.acum)}</b></td>
+                  <td>{n1(o.optimo)}</td>
+                  <td>{n1(o.operatividad)}</td>
+                  <td>{pp(o.brecha85)}</td>
+                  <td>{pp(o.brechaMejor)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="pdf-nota" style={{ marginTop: 6 }}>Rendimiento acumulado por operador · la marca verde es el óptimo de cada uno</p>
+          <Barras
+            filas={operadores.map(o => ({
+              etiqueta: nombreCorto(o.operador),
+              valor: o.acum || 0,
+              texto: n1(o.acum),
+              marca: meta
+            }))}
+            max={Math.max(meta + 8, maxOper)}
+            anchoEtiqueta={140}
+          />
+          <div className="pdf-leyenda">
+            <b>Cómo se lee</b>
+            <ul>
+              <li><b>Operatividad</b>: cuánto rinde el operador respecto de su propio óptimo (100 % = su mejor nivel);
+                bajo 72,7 % queda fuera de límite.</li>
+              <li><b>Óptimo</b>: promedio del 25 % de las muestras con mejor rendimiento de los equipos que opera.</li>
+              <li><b>Brecha vs mejor</b>: puntos porcentuales contra el operador de mejor rendimiento acumulado del período.</li>
+              {operadores.length > 1 && operadores[0].acum != null && operadores[operadores.length - 1].acum != null && (
+                <li><b>Brecha de expertise</b>: {nombreCorto(operadores[0].operador)} rinde
+                  {' '}{n1(operadores[0].acum - operadores[operadores.length - 1].acum).replace('%', '')} pp más que
+                  {' '}{nombreCorto(operadores[operadores.length - 1].operador)} (acumulado).</li>
+              )}
+            </ul>
+          </div>
+        </section>
+      )}
 
       {/* pareto */}
       <section className="pdf-seccion">

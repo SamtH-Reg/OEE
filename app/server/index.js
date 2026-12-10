@@ -1929,6 +1929,80 @@ app.get('/api/procesos', async () => {
   return { procesos };
 });
 
+// ---------------- operatividad por operador (base de UPM-UCO) ----------------
+// Mismas cuentas que el panel de UPM: rendimiento ponderado por peso, óptimo por
+// equipo (25% de muestras con mejor rendimiento) y operatividad = acumulado ÷ óptimo.
+async function operadoresUpm(desde, hasta) {
+  if (!UPM_URL) return [];
+  const r = await poolUpm.query(`
+    select m.maquina, m.operador, m.codigo, m.fecha::text as fecha,
+           m.con_piel, m.sin_piel, m.f_limpios, m.f_resto, m.c_compacta, m.c_separada
+      from muestras_trio m
+     where m.fecha between $1::date and $2::date
+     order by m.fecha, m.maquina`, [desde, hasta]);
+  const filas = r.rows;
+  if (!filas.length) return [];
+
+  const num = (v) => Number(v) || 0;
+  const rendDe = (m) => (num(m.con_piel) > 0 ? (num(m.sin_piel) / num(m.con_piel)) * 100 : null);
+  const medio = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const agregado = (xs) => {
+    if (!xs.length) return { n: 0, rend: null };
+    const con = xs.reduce((a, m) => a + num(m.con_piel), 0);
+    const sin = xs.reduce((a, m) => a + num(m.sin_piel), 0);
+    return { n: xs.length, rend: con > 0 ? (sin / con) * 100 : null };
+  };
+  const optimo = (xs) => {
+    const rends = xs.map(rendDe).filter((v) => v !== null).sort((a, b) => b - a);
+    if (!rends.length) return null;
+    const k = Math.max(1, Math.round(rends.length * 0.25));
+    return medio(rends.slice(0, k));
+  };
+
+  // óptimo por equipo: es el estándar de la máquina, no del operador
+  const optimos = {};
+  for (const n of [1, 2, 3, 4, 5, 6]) optimos[n] = optimo(filas.filter((m) => Number(m.maquina) === n));
+
+  const porOperador = new Map();
+  for (const m of filas) {
+    const clave = m.codigo || String(m.operador || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    if (!clave) continue;
+    if (!porOperador.has(clave)) porOperador.set(clave, { nombre: String(m.operador || '').trim() || clave, codigo: m.codigo || null, muestras: [] });
+    porOperador.get(clave).muestras.push(m);
+  }
+  const dia = String(hasta).slice(0, 10);
+
+  let lista = [...porOperador.values()].map((o) => {
+    const acum = agregado(o.muestras);
+    const maquinas = [...new Set(o.muestras.map((m) => Number(m.maquina)))].sort((a, b) => a - b);
+    let peso = 0, suma = 0;
+    for (const m of o.muestras) {
+      const om = optimos[Number(m.maquina)];
+      if (om !== null && om !== undefined) { suma += om; peso += 1; }
+    }
+    const propio = peso ? suma / peso : null;
+    const delDia = agregado(o.muestras.filter((m) => m.fecha === dia));
+    return {
+      operador: o.nombre,
+      codigo: o.codigo,
+      maquinas,
+      n: acum.n,
+      dia: delDia.rend,
+      acum: acum.rend,
+      optimo: propio,
+      operatividad: propio && acum.rend !== null ? (acum.rend / propio) * 100 : null
+    };
+  }).filter((o) => o.n > 0);
+
+  lista.sort((a, b) => (b.acum ?? -1) - (a.acum ?? -1));
+  const mejor = lista.length ? lista[0].acum : null;
+  return lista.map((o) => ({
+    ...o,
+    brecha85: o.acum === null ? null : o.acum - 85,
+    brechaMejor: o.acum === null || mejor === null ? null : o.acum - mejor
+  }));
+}
+
 // ---------------- análisis de paradas ----------------
 // Panel de análisis: resumen, Pareto por causa, por equipo, por línea, por día,
 // por turno e historial de paradas con sus acciones (reparación/cambio de equipo).
@@ -2116,7 +2190,12 @@ app.get('/api/analisis', async (req) => {
       return { ...r, pct, acum: Math.min(100, acum) };
     });
 
+  let operadores = [];
+  try { operadores = await operadoresUpm(desde.toISOString(), hasta.toISOString()); }
+  catch { operadores = []; }
+
   return {
+    operadores,
     rango: { desde: desde.toISOString(), hasta: hasta.toISOString(),
              linea_id: qs.linea_id ? Number(qs.linea_id) : null,
              maquina_id: qs.maquina_id ? Number(qs.maquina_id) : null },
