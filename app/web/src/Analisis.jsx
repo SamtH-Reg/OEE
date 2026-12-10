@@ -26,6 +26,24 @@ const isoDia = (d) => {
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 };
 const hoy = isoDia(new Date());
+
+// Meses para el filtro: el actual y los 11 anteriores ("2026-12" -> "dic 2026").
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const ymDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const MESES_FILTRO = (() => {
+  const out = [];
+  const base = new Date();
+  for (let i = 0; i < 12; i += 1) {
+    const d = new Date(base.getFullYear(), base.getMonth() - i, 1);
+    out.push({ ym: ymDe(d), label: `${MESES[d.getMonth()]} ${d.getFullYear()}` });
+  }
+  return out;
+})();
+const rangoDeMes = (ym) => {
+  const [y, m] = String(ym).split('-').map(Number);
+  const ultimo = new Date(y, m, 0).getDate();
+  return { desde: `${ym}-01`, hasta: `${ym}-${String(ultimo).padStart(2, '0')}` };
+};
 const haceDias = (n) => {
   const x = new Date();
   x.setDate(x.getDate() - n);
@@ -42,6 +60,7 @@ const TIPOS = [
 export default function Analisis({ onClose }) {
   const [desde, setDesde] = useState(hoy);   // el informe arranca en el día de hoy
   const [hasta, setHasta] = useState(hoy);
+  const [mes, setMes] = useState('');              // 'YYYY-MM' o '' si el rango es libre
   const [linea, setLinea] = useState('');
   const [equipo, setEquipo] = useState(null);      // { id, nombre }
   const [vista, setVista] = useState('paradas');   // 'paradas' | 'trios'
@@ -142,6 +161,16 @@ export default function Analisis({ onClose }) {
   function rangoRapido(dias) {
     setDesde(haceDias(dias - 1));
     setHasta(hoy);
+    setMes('');
+    setEquipo(null);
+  }
+
+  function elegirMes(ym) {
+    setMes(ym);
+    if (!ym) return;
+    const r = rangoDeMes(ym);
+    setDesde(r.desde);
+    setHasta(r.hasta);
     setEquipo(null);
   }
 
@@ -260,8 +289,16 @@ export default function Analisis({ onClose }) {
       </div>
 
       <div className="an-filtros">
-        <label>Desde<input type="date" value={desde} max={hasta} onChange={e => setDesde(e.target.value)} /></label>
-        <label>Hasta<input type="date" value={hasta} min={desde} onChange={e => setHasta(e.target.value)} /></label>
+        <label className="an-mes">Mes
+          <select value={mes} onChange={e => elegirMes(e.target.value)}>
+            <option value="">Rango libre</option>
+            {MESES_FILTRO.map(m => <option key={m.ym} value={m.ym}>{m.label}</option>)}
+          </select>
+        </label>
+        <label>Desde<input type="date" value={desde} max={hasta}
+          onChange={e => { setDesde(e.target.value); setMes(''); }} /></label>
+        <label>Hasta<input type="date" value={hasta} min={desde}
+          onChange={e => { setHasta(e.target.value); setMes(''); }} /></label>
         <label>Línea
           <select value={linea} onChange={e => { setLinea(e.target.value); setEquipo(null); }}>
             <option value="">Todas</option>
