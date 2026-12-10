@@ -2069,7 +2069,7 @@ app.get('/api/analisis', async (req) => {
      group by k`, params);
 
   const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas, causaPorEquipo,
-         tiempoReal, causaReal, diaReal, turnoReal] = await Promise.all([
+         tiempoReal, causaReal, diaReal, turnoReal, porMes] = await Promise.all([
     q(`select count(*) filter (where not cc.es_planificada)::int as paradas,
               coalesce(sum(${min}) filter (where not cc.es_planificada), 0)::int as minutos,
               count(*)::int as paradas_total,
@@ -2170,7 +2170,16 @@ app.get('/api/analisis', async (req) => {
          from (select gr, min(ini) ini, max(fin) fin from g group by gr) u`, params),
     realPor('cc.id'),
     realPor(`to_char(p.hora_inicio at time zone 'America/Punta_Arenas', 'YYYY-MM-DD')`),
-    realPor(`coalesce(tu.nombre, '—')`)
+    realPor(`coalesce(tu.nombre, '—')`),
+    // H.H. y paradas por mes: las horas-hombre son un indicador mensual, así que el
+    // informe las muestra mes a mes cuando el rango abarca más de uno.
+    q(`select to_char(p.hora_inicio at time zone 'America/Punta_Arenas', 'YYYY-MM') as mes,
+              count(*) filter (where not cc.es_planificada)::int as paradas,
+              coalesce(sum(${min}) filter (where not cc.es_planificada), 0)::int as minutos,
+              coalesce(sum((${min} / 60.0) * (${personas}))
+                       filter (where not cc.es_planificada), 0)::numeric(12,1) as hh
+         ${base}
+        group by 1 order by 1`, params)
   ]);
 
   const minutosPor = (filas) => new Map(filas.map(r => [String(r.k), r.minutos]));
@@ -2210,6 +2219,7 @@ app.get('/api/analisis', async (req) => {
     porLinea: porLinea.rows,
     porDia: conReal(porDia.rows, mDia, 'dia'),
     porTurno: conReal(porTurno.rows, mTurno, 'turno'),
+    porMes: porMes.rows,
     causaPorEquipo: causaPorEquipo.rows,
     historial: historial.rows,
     lineas: lineas.rows

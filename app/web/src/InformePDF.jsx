@@ -57,6 +57,9 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   const dias = data?.porDia || [];
   const historial = data?.historial || [];
   const operadores = data?.operadores || [];
+  const porMes = data?.porMes || [];
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const mesLargo = (ym) => `${MES[Number(String(ym).slice(5, 7)) - 1] || ''} ${String(ym).slice(0, 4)}`;
   const maxOper = Math.max(1, ...operadores.map(o => o.acum || 0));
 
   const peorEquipo = [...porEquipo].sort((a, b) => (b.paradas - a.paradas) || (b.minutos - a.minutos))[0] || null;
@@ -86,7 +89,10 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
         <div className="pdf-kpis">
           <div><b>{r ? fmtMin(r.minutos) : '—'}</b><span>hora de detención</span></div>
           <div><b>{r?.paradas ?? '—'}</b><span>cantidad de eventos</span></div>
-          <div><b>{r ? hh(r.hh ?? r.minutos / 60 * 15) : '—'}</b><span>cantidad H.H. perdidas</span></div>
+          <div>
+            <b>{r ? hh(r.hh ?? r.minutos / 60 * 15) : '—'}</b>
+            <span>H.H. perdidas{porMes.length === 1 ? ` · ${mesLargo(porMes[0].mes)}` : ''}</span>
+          </div>
           <div><b>{personasAfectadas || '—'}</b><span>personas afectadas</span></div>
           <div><b>{r ? fmtMin(r.peor) : '—'}</b><span>parada más larga</span></div>
           <div className="k-ancho">
@@ -102,6 +108,12 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
           {porEquipo[0] ? ` El equipo más afectado fue ${porEquipo[0].nombre} con ${fmtMin(porEquipo[0].minutos)} en ${porEquipo[0].paradas} parada(s).` : ''}
           {trio?.total ? ` El rendimiento acumulado de las despieladoras fue ${n1(trio.total.rend)} contra una meta de ${meta}%.` : ''}
         </p>
+        {porMes.length > 1 && (
+          <p className="pdf-nota">
+            <b>H.H. por mes:</b>{' '}
+            {porMes.map(m => `${mesLargo(m.mes)} ${hh(m.hh)} · ${m.paradas} ${m.paradas === 1 ? 'evento' : 'eventos'}`).join('  ·  ')}
+          </p>
+        )}
       </section>
 
       {/* rendimiento de las despieladoras */}
