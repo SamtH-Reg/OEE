@@ -1963,12 +1963,17 @@ async function operadoresUpm(desde, hasta) {
   const optimos = {};
   for (const n of [1, 2, 3, 4, 5, 6]) optimos[n] = optimo(filas.filter((m) => Number(m.maquina) === n));
 
+  // Se agrupa por NOMBRE (el maestro lo escribe siempre igual): hay muestras que
+  // quedan sin código y si no, la misma persona aparece dos veces.
   const porOperador = new Map();
   for (const m of filas) {
-    const clave = m.codigo || String(m.operador || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const nombre = String(m.operador || '').trim();
+    const clave = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
     if (!clave) continue;
-    if (!porOperador.has(clave)) porOperador.set(clave, { nombre: String(m.operador || '').trim() || clave, codigo: m.codigo || null, muestras: [] });
-    porOperador.get(clave).muestras.push(m);
+    if (!porOperador.has(clave)) porOperador.set(clave, { nombre, codigo: null, muestras: [] });
+    const g = porOperador.get(clave);
+    if (!g.codigo && m.codigo) g.codigo = m.codigo;
+    g.muestras.push(m);
   }
   const dia = String(hasta).slice(0, 10);
 

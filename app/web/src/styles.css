@@ -1952,7 +1952,8 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .pdf-barra-track > i{position:absolute;left:0;top:0;bottom:0;background:#2A8FA8;border-radius:3px}
 .pdf-barra-track > i.total{background:#17324D}
 .pdf-barra-track > i.causa{background:#D64545}
-.pdf-barra-marca{position:absolute;top:-2px;bottom:-2px;width:1.5px;background:#C0392B}
+.pdf-barra-marca{position:absolute;top:-2px;bottom:-2px;width:2px;background:#1F9D55}
+.pdf-barra-meta{position:absolute;top:-3px;bottom:-3px;width:0;border-left:1.5px dashed #C0392B}
 .pdf-barra-val{text-align:right}
 .pdf-nota{font-size:10px;color:#555;margin:2px 0 6px;line-height:1.45}
 .pdf-nota.pie{margin-top:8px;color:#888}
@@ -1993,7 +1994,8 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .pdf-barra-track > i{background:#2A8FA8}
 .pdf-barra-track > i.causa{background:#C0392B}
 .pdf-barra-track > i.total{background:#17324D}
-.pdf-barra-marca{width:2px;background:#E0A800}
+.pdf-barra-marca{width:2px;background:#1F9D55}
+.pdf-barra-meta{border-left:2px dashed #C0392B}
 .pdf-dia-track > i{background:#2A8FA8}
 .pdf-dia b{color:#17324D}
 .pdf-nota{background:#FFF8E6;border-left:3px solid #E0A800;padding:5px 8px;border-radius:0 5px 5px 0;color:#6b5a20;font-size:9.5px}

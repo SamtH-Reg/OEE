@@ -31,6 +31,7 @@ function Barras({ filas, max, sufijo = '', anchoEtiqueta = 120, alto = 16 }) {
           <div className="pdf-barra-track">
             <i style={{ width: `${Math.max(1, (f.valor / (max || 1)) * 100)}%` }} className={f.clase || ''} />
             {f.marca != null && <b className="pdf-barra-marca" style={{ left: `${(f.marca / (max || 1)) * 100}%` }} />}
+            {f.meta != null && <b className="pdf-barra-meta" style={{ left: `${(f.meta / (max || 1)) * 100}%` }} />}
           </div>
           <span className="pdf-barra-val">{f.texto ?? `${fmtMin(f.valor)}${sufijo}`}</span>
         </div>
@@ -128,10 +129,10 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
         {trio?.ok ? (
           <>
             <Barras
-              filas={[...(trio.maquinas || []).map(m => ({ etiqueta: `Trío ${m.maquina}`, valor: m.rend || 0, texto: n1(m.rend), marca: meta })),
-                      ...(trio.total ? [{ etiqueta: 'Total', valor: trio.total.rend || 0, texto: n1(trio.total.rend), marca: meta, clase: 'total' }] : [])]}
+              filas={[...(trio.maquinas || []).map(m => ({ etiqueta: `Trío ${m.maquina}`, valor: m.rend || 0, texto: n1(m.rend), marca: m.optimo, meta })),
+                      ...(trio.total ? [{ etiqueta: 'Total', valor: trio.total.rend || 0, texto: n1(trio.total.rend), marca: trio.total.optimo, meta, clase: 'total' }] : [])]}
               max={Math.max(meta + 8, ...(trio.maquinas || []).map(m => m.rend || 0))} />
-            <p className="pdf-nota">La línea vertical marca la meta de {meta}%; el punto, el óptimo de cada máquina.</p>
+            <p className="pdf-nota">La línea roja punteada es la meta de {meta}%; la marca verde, el óptimo de cada máquina.</p>
             <table className="pdf-tabla">
               <thead>
                 <tr>
@@ -201,13 +202,14 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
               ))}
             </tbody>
           </table>
-          <p className="pdf-nota" style={{ marginTop: 6 }}>Rendimiento acumulado por operador · la marca verde es el óptimo de cada uno</p>
+          <p className="pdf-nota" style={{ marginTop: 6 }}>Rendimiento acumulado por operador · la marca verde es el óptimo de cada uno y la línea punteada, la meta de {meta}%</p>
           <Barras
             filas={operadores.map(o => ({
               etiqueta: nombreCorto(o.operador),
               valor: o.acum || 0,
               texto: n1(o.acum),
-              marca: meta
+              marca: o.optimo,
+              meta
             }))}
             max={Math.max(meta + 8, maxOper)}
             anchoEtiqueta={140}
