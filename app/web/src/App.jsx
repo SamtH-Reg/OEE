@@ -379,6 +379,25 @@ export default function App({ usuario, onSalir }) {
   }, []);
 
   // ---- estado efectivo de cada máquina ----
+  const procesoSel = procesos.find(p => p.id === procesoId) || null;
+
+  // Líneas ya guardadas en el turno (las que se pueden abrir para registrar fallas)
+  const idsTurno = procesoSel?.lineas || [];
+  const lineasTurno = idsTurno.length ? lineas.filter(l => idsTurno.includes(l.linea_id)) : [];
+
+  // La línea de empaque se alimenta de todas las demás del turno: si una sigue
+  // trabajando, sigue recibiendo producto. Sólo se detiene cuando paran TODAS.
+  const esLineaEmpaque = (l) => /^EMPAQUE\b/i.test(String(l?.nombre || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim());
+  const maqsEmpaque = useMemo(() => {
+    const ids = new Set();
+    for (const t of (trama || [])) {
+      const l = (lineas || []).find(x => x.linea_id === t.linea_id);
+      if (l && esLineaEmpaque(l)) ids.add(t.maquina_id);
+    }
+    return ids;
+  }, [trama, lineas]);
+
   function estadoDe(m) {
     const loc = locales[m.id];
     if (loc) {
@@ -407,6 +426,26 @@ export default function App({ usuario, onSalir }) {
         propia: false,
         p: { uuid: m.af_uuid, causa: m.af_causa, hora_inicio: m.af_inicio, alcance: m.af_alcance, origen: m.af_origen }
       };
+    }
+    // Empaque sin líneas alimentando: sólo cuando todas las demás están paradas.
+    if (maqsEmpaque.has(m.id)) {
+      const otras = lineasTurno.filter(l => !esLineaEmpaque(l));
+      if (otras.length) {
+        const estados = otras.map(l => ({ l, e: estadoLinea(l) }));
+        if (estados.every(x => x.e.estado !== 'operando')) {
+          const primera = estados[0];
+          return {
+            tipo: 'cascada',
+            propia: false,
+            p: {
+              causa: primera?.e?.causa || 'sin líneas',
+              hora_inicio: primera?.e?.desde,
+              origen: 'las líneas paradas',
+              externo: true
+            }
+          };
+        }
+      }
     }
     return { tipo: 'run' };
   }
@@ -445,13 +484,14 @@ export default function App({ usuario, onSalir }) {
       // (una cascada que viene de otra línea el tablero la pinta en verde, así que
       // la cabecera no puede decir «parada parcial» con todas las tarjetas operando).
       .filter(x => x.e.tipo === 'stop' || x.e.tipo === 'plan'
-        || (x.e.tipo === 'cascada' && nombresLinea.has(x.e.p?.origen)));
+        || (x.e.tipo === 'cascada' && (nombresLinea.has(x.e.p?.origen) || x.e.p?.externo)));
 
     if (!evaluadas.length) return { estado: 'operando' };
 
     const origen = evaluadas.find(x => x.e.tipo !== 'cascada') || evaluadas[0];
     // «parada total» sólo si se detuvo el CUELLO de ESTA línea
-    const total = evaluadas.some(x => (x.e.tipo === 'stop' || x.e.tipo === 'plan') && x.t.detiene_linea);
+    const total = evaluadas.some(x => (x.e.tipo === 'stop' || x.e.tipo === 'plan' || x.e.p?.externo)
+      && x.t.detiene_linea);
     return {
       estado: total ? 'detenida' : 'parcial',
       causa: origen.e.p?.causa,
@@ -460,15 +500,9 @@ export default function App({ usuario, onSalir }) {
     };
   }
 
-  const procesoSel = procesos.find(p => p.id === procesoId) || null;
-
   // Turno cerrado (fin de turno): no se registran paradas ni se arma otro proceso
   // hasta reabrirlo. Evita el estado raro de «seguir operando» un turno cerrado.
   const turnoCerrado = Boolean(cat?.turno?.cerrado);
-
-  // Líneas ya guardadas en el turno (las que se pueden abrir para registrar fallas)
-  const idsTurno = procesoSel?.lineas || [];
-  const lineasTurno = idsTurno.length ? lineas.filter(l => idsTurno.includes(l.linea_id)) : [];
 
   // ¿cambió la selección respecto de lo guardado? así «Guardar» sólo se activa si hay algo que guardar
   const cambiosPendientes = useMemo(() => {
