@@ -19,6 +19,8 @@ const FUNCIONES = [
   ['EMPAQUE', /EMPAQU/], ['ORDEN FILETE', /ORDEN/], ['PICADO', /PICAD/],
   ['ENVASADO', /ENVASAD/], ['PROCESO', /PROCESO/]
 ];
+const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : '');
+
 const funcionDe = (texto) => {
   const s = norm(texto);
   const f = FUNCIONES.find(([, re]) => re.test(s));
@@ -61,7 +63,7 @@ function leerPegado(txt, letras) {
   };
 }
 
-export default function TraerArmado({ lineas = [], maquinas = [], onClose, onCargar }) {
+export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], onClose, onCargar }) {
   const [cargando, setCargando] = useState(true);
   const [datos, setDatos] = useState(null);      // lo que trajo la asistencia
   const [filas, setFilas] = useState([]);        // cruce con las líneas del tablero
@@ -152,7 +154,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], onClose, onCar
         lineasOk.map(f => ({ linea_id: f.linea_id, personas: f.personas, funciones: f.funciones })),
         maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas }))
       );
-      await onCargar(lineasOk.map(f => f.linea_id));
+      await onCargar(lineasOk.map(f => f.linea_id), datos?.inicio || null);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -161,6 +163,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], onClose, onCar
   }
 
   const enTablero = filas.filter(f => f.enSistema);
+  const nuevas = enTablero.filter(f => f.linea_id && !armadas.includes(f.linea_id));
   const total = enTablero.reduce((a, f) => a + f.personas, 0);
   const fuera = filas.filter(f => !f.enSistema);
 
@@ -186,7 +189,8 @@ export default function TraerArmado({ lineas = [], maquinas = [], onClose, onCar
               {datos.fecha && <span className="dim">asistencia del {datos.fecha}</span>}
               {datos.manual && <span className="dim">listado pegado a mano</span>}
               {datos.ultima && datos.fecha && datos.ultima !== datos.fecha &&
-                <span className="dim">· última disponible {datos.ultima}</span>}
+                <span className="dim">última disponible {datos.ultima}</span>}
+              {datos.inicio && <span className="dim">el proceso empieza {hora(datos.inicio)}</span>}
               {datos.exacto === false &&
                 <span className="dim">el total suma puestos: quien hace dos se cuenta dos veces</span>}
             </div>
@@ -217,6 +221,12 @@ export default function TraerArmado({ lineas = [], maquinas = [], onClose, onCar
                 </tbody>
               </table>
             </div>
+
+            {nuevas.length > 0 && (
+              <div className="armado-nota">
+                Se suman al turno: {nuevas.map(f => f.nombre).join(' · ')}
+              </div>
+            )}
 
             {fuera.length > 0 && (
               <div className="armado-nota">

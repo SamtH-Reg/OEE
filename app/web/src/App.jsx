@@ -566,24 +566,22 @@ export default function App({ usuario, onSalir }) {
   // Después de cargar la asistencia: esas líneas quedan armadas en el turno.
   // Si son las mismas que ya están armadas, no se toca el proceso: sólo cambia la
   // dotación (así traer la asistencia no abre un corte nuevo).
-  async function aplicarArmado(ids) {
+  async function aplicarArmado(ids, inicio) {
     setArmado(false);
     const iguales = ids.length === idsTurno.length && ids.every(id => idsTurno.includes(id));
-    if (iguales) {
-      await refrescar();
-      setToast({ titulo: 'Armado cargado',
-                 detalle: `${ids.length} ${ids.length === 1 ? 'línea' : 'líneas'} · dotación del día` });
-      return;
+    if (!iguales) {
+      const ok = await guardarTurnoCon(ids);
+      if (!ok) return;
     }
-    const nuevas = ids.filter(id => !idsTurno.includes(id));
-    const ok = await guardarTurnoCon(ids);
-    if (ok) {
-      await refrescar();
-      setToast({ titulo: 'Armado cargado',
-                 detalle: `${ids.length} ${ids.length === 1 ? 'línea' : 'líneas'} · dotación del día` });
-      // con líneas nuevas hay que confirmar la hora de inicio del corte
-      if (nuevas.length) pedirHorasDelCorte();
+    // La hora de inicio del proceso sale de la asistencia (no la hora del clic).
+    let desde = null;
+    if (inicio) {
+      try { await api.ajustarCorte({ desde: inicio }); desde = inicio; } catch { /* queda la hora actual */ }
     }
+    await refrescar();
+    const hora = desde ? new Date(desde).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : null;
+    setToast({ titulo: 'Armado cargado',
+               detalle: `${ids.length} ${ids.length === 1 ? 'línea' : 'líneas'}${hora ? ` · proceso desde ${hora}` : ' · dotación del día'}` });
   }
 
   async function guardarProcesoTurno() {
@@ -2423,6 +2421,7 @@ export default function App({ usuario, onSalir }) {
         <TraerArmado
           lineas={lineas}
           maquinas={maqs}
+          armadas={idsTurno}
           onClose={() => setArmado(false)}
           onCargar={aplicarArmado}
         />

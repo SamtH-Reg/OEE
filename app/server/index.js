@@ -350,12 +350,12 @@ app.get('/api/asistencia', async (req, reply) => {
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(pedida) ? pedida : hoy;
   const cab = { apikey: ASIS_KEY, authorization: `Bearer ${ASIS_KEY}`, 'content-type': 'application/json' };
   try {
-    const [r, u] = await Promise.all([
-      fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_armado`,
-        { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) }),
-      fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_ultima`,
-        { method: 'POST', headers: cab, body: '{}' })
-    ]);
+    const rpc = (fn) => fetch(`${ASIS_URL}/rest/v1/rpc/${fn}`,
+      { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
+    let r = await rpc('asistencia_armado_dia');
+    if (!r.ok && r.status === 404) r = await rpc('asistencia_armado');   // versión anterior
+    const u = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_ultima`,
+      { method: 'POST', headers: cab, body: '{}' });
     if (!r.ok) return reply.code(502).send({ error: `la asistencia respondió ${r.status}` });
     const filas = await r.json();
     const ultima = u.ok ? await u.json() : null;
@@ -374,8 +374,13 @@ app.get('/api/asistencia', async (req, reply) => {
         personas: Number(f.personas) || 0
       });
     }
+    // La asistencia guarda la hora local del proceso como si fuera UTC (08:00 +00
+    // con la planta a las 08:00): se toma la hora tal cual y se marca en Punta Arenas.
+    const horaInicio = String(filas.find(f => f && f.inicio)?.inicio || '');
+    const inicio = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(horaInicio)
+      ? `${horaInicio}:00-03:00` : null;
     return {
-      fecha, hoy, ultima, exacto,
+      fecha, hoy, ultima, exacto, inicio,
       lineas: [...porLinea.values()].sort((a, b) => a.linea.localeCompare(b.linea))
     };
   } catch (e) {
