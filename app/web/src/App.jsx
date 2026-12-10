@@ -12,6 +12,7 @@ import LineaParadas from './LineaParadas';
 import TraerArmado from './TraerArmado';
 
 const nf = new Intl.NumberFormat('es-CL');
+const horas = (iso) => (iso ? new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : '');
 
 // "RETIRO DE ESPINAS" -> "Retiro de espinas" (sólo para mostrar)
 const CONECTORES = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'en']);
@@ -402,8 +403,9 @@ export default function App({ usuario, onSalir }) {
     const loc = locales[m.id];
     if (loc) {
       const propia = !loc.origen_id || loc.origen_id === m.id;
+      const tipo = loc.fuera_servicio ? 'fuera' : (loc.es_planificada ? 'plan' : 'stop');
       return propia
-        ? { tipo: loc.es_planificada ? 'plan' : 'stop', propia: true, p: loc }
+        ? { tipo, propia: true, p: loc }
         : {
             tipo: 'cascada',
             propia: false,
@@ -415,9 +417,10 @@ export default function App({ usuario, onSalir }) {
     }
     if (m.uuid_cliente && !cerradas.includes(m.uuid_cliente)) {
       return {
-        tipo: m.es_planificada ? 'plan' : 'stop',
+        tipo: m.fuera_servicio ? 'fuera' : (m.es_planificada ? 'plan' : 'stop'),
         propia: true,
-        p: { uuid: m.uuid_cliente, causa: m.causa, hora_inicio: m.hora_inicio, alcance: m.alcance, es_planificada: m.es_planificada }
+        p: { uuid: m.uuid_cliente, causa: m.causa, hora_inicio: m.hora_inicio, alcance: m.alcance,
+             es_planificada: m.es_planificada, fuera_servicio: m.fuera_servicio }
       };
     }
     if (m.af_uuid && !cerradas.includes(m.af_uuid)) {
@@ -1134,7 +1137,8 @@ export default function App({ usuario, onSalir }) {
     const alcance = maq.detiene_linea ? 'linea' : (maq.linea_id ? 'aguas_abajo' : 'maquina');
     const parada = {
       uuid, causa: causa.descripcion, hora_inicio: inicio, alcance,
-      es_planificada: causa.es_planificada, origen_id: maq.id
+      es_planificada: causa.es_planificada, fuera_servicio: !!causa.fuera_servicio,
+      origen_id: maq.id
     };
 
     // pintado inmediato: sólo la máquina tocada. El arrastre lo calcula
@@ -1853,9 +1857,11 @@ export default function App({ usuario, onSalir }) {
     }
     const texto = est.tipo === 'run'
       ? '▶ Operando'
-      : est.tipo === 'cascada'
-        ? `↯ Detenida por ${est.p.origen}`
-        : `■ ${est.p.causa} · ${minutos(est.p.hora_inicio, ahora)}`;
+      : est.tipo === 'fuera'
+        ? `⏸ Fuera de servicio · desde ${horas(est.p.hora_inicio)}`
+        : est.tipo === 'cascada'
+          ? `↯ Detenida por ${est.p.origen}`
+          : `■ ${est.p.causa} · ${minutos(est.p.hora_inicio, ahora)}`;
     return (
       <button className={`tile ${est.tipo}`} onClick={() => tocar(m, est)}>
         {conPosicion && m.posicion && <span className="code">Etapa {m.posicion}</span>}
@@ -2307,6 +2313,17 @@ export default function App({ usuario, onSalir }) {
             </div>
             <button className="x" onClick={() => setSheet(null)}>✕</button>
           </div>
+          {(() => {
+            const fds = (cat.causas || []).find(c => c.fuera_servicio);
+            if (!fds) return null;
+            return (
+              <button className="fuera-servicio" disabled={turnoCerrado}
+                      onClick={() => registrar(sheet.maquina, fds, null)}
+                      title="El equipo no se usa más en este turno: queda detenido y no cuenta como tiempo perdido">
+                ⏸ Fuera de servicio · resto del turno
+              </button>
+            );
+          })()}
           <div className="cats">
             {cat.categorias.map(c => {
               const n = causasVisibles(sheet.maquina.id, c.id, false).length;

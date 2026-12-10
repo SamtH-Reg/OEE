@@ -153,6 +153,7 @@ export default function Analisis({ onClose }) {
     if (equipos.length) partes.push(`Los equipos más afectados: ${equipos.map(e => `${e.nombre} (${fmt(e.minutos)})`).join(', ')}.`);
     if (r.planificadas) {
       partes.push(`Se registraron además ${r.planificadas} parada${r.planificadas === 1 ? ' planificada' : 's planificadas'} (${fmt(r.minutos_planificados)}), que no ${r.planificadas === 1 ? 'cuenta' : 'cuentan'} como tiempo perdido.`);
+    if (r.equipos_fuera) partes.push(`${r.equipos_fuera} equipo${r.equipos_fuera === 1 ? ' quedó' : 's quedaron'} fuera de servicio (${fmt(r.minutos_fuera)}), que tampoco suman como detención.`);
     }
     if (r.abiertas) partes.push(`${r.abiertas} ${r.abiertas === 1 ? 'sigue abierta' : 'siguen abiertas'} al momento del informe.`);
     return partes.join(' ');
@@ -189,6 +190,8 @@ export default function Analisis({ onClose }) {
     filas.push(['Paradas abiertas', data.resumen.abiertas]);
     filas.push(['Paradas planificadas', data.resumen.planificadas]);
     filas.push(['Minutos planificados (fuera del Pareto)', data.resumen.minutos_planificados]);
+    filas.push(['Equipos fuera de servicio', data.resumen.equipos_fuera || 0]);
+    filas.push(['Minutos fuera de servicio (fuera del Pareto)', data.resumen.minutos_fuera || 0]);
     filas.push([]);
     filas.push(['Por causa', 'Categoría', 'Paradas', 'Minutos', '% del total', '% acumulado']);
     for (const c of data.porCausa) filas.push([c.causa, c.categoria, c.paradas, c.minutos, c.pct, c.acum]);
@@ -346,6 +349,12 @@ export default function Analisis({ onClose }) {
                 <b>{r.planificadas}</b>
                 <small>planificadas · {fmt(r.minutos_planificados)} fuera del Pareto</small>
               </div>
+              {r.equipos_fuera > 0 && (
+                <div className="an-kpi">
+                  <b>{r.equipos_fuera}</b>
+                  <small>fuera de servicio · {fmt(r.minutos_fuera)} sin contar como pérdida</small>
+                </div>
+              )}
             </div>
           </section>
 

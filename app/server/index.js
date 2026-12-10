@@ -303,7 +303,8 @@ app.get('/api/catalogo', async () => {
     q(`select id, area_id, codigo, nombre, nombre_corto, criticidad
          from maquinas where activa order by area_id, orden, nombre`),
     q('select id, codigo, nombre, icono, color from categorias_falla where activa order by orden'),
-    q(`select id, categoria_id, codigo, descripcion, es_planificada, requiere_comentario, direccion
+    q(`select id, categoria_id, codigo, descripcion, es_planificada, requiere_comentario, direccion,
+              fuera_servicio
          from codigos_causa where activo order by categoria_id, descripcion`),
     q(`select t.id, t.fecha, t.nombre, t.supervisor, t.proceso_id, t.cerrado,
               r.nombre as proceso
@@ -717,6 +718,7 @@ app.get('/api/tablero', async () => {
            pr.linea_id, pr.posicion, pr.detiene_linea,
            p.uuid_cliente, p.causa, p.categoria, p.es_planificada,
            m.personas_afectadas, m.funciones_asistencia,
+           (select cc.fuera_servicio from codigos_causa cc where cc.id = p.codigo_causa_id) as fuera_servicio,
            p.hora_inicio, p.duracion_minutos, p.impacto, p.alcance,
            af.parada_uuid as af_uuid, af.causa as af_causa,
            (select mm.nombre_corto from maquinas mm where mm.id = af.origen_id) as af_origen,
@@ -881,7 +883,8 @@ app.get('/api/settings', async () => {
     q('select id, codigo, nombre, especie_id, activo from productos order by nombre'),
     q('select * from v_recetas'),
     q('select receta_id, maquina_id, porcentaje from receta_maquinas'),
-    q('select id, codigo, categoria_id, descripcion, es_planificada, activo, direccion from codigos_causa order by categoria_id, descripcion'),
+    q(`select id, codigo, categoria_id, descripcion, es_planificada, activo, direccion, fuera_servicio
+         from codigos_causa order by categoria_id, descripcion`),
     q('select id, codigo, nombre, icono, orden from categorias_falla where activa order by orden'),
     q('select maquina_id, codigo_causa_id from maquina_causas'),
     q('select * from v_receta_etapas'),
@@ -2054,7 +2057,7 @@ app.get('/api/analisis', async (req) => {
      and p.hora_inicio >= $1 and p.hora_inicio < $2 ${filtro}`;
   // El Pareto y los totales son de tiempo PERDIDO: las paradas planificadas
   // (fin de turno, lavados) se informan aparte y no ensucian las causas.
-  const baseReal = `${base} and not cc.es_planificada`;
+  const baseReal = `${base} and not cc.es_planificada and not cc.fuera_servicio`;
   const min = `round(extract(epoch from (coalesce(p.hora_fin, now()) - p.hora_inicio)) / 60)::int`;
   // Personas afectadas por la parada: cuando falla una Trío se detienen ABASTECIMIENTO
   // TRIO, ORDEN FILETE y RECORTE de esa línea. Desde el 09-12-2026 se usa la dotación
@@ -2097,8 +2100,8 @@ app.get('/api/analisis', async (req) => {
 
   const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas, causaPorEquipo,
          tiempoReal, causaReal, diaReal, turnoReal, porMes] = await Promise.all([
-    q(`select count(*) filter (where not cc.es_planificada)::int as paradas,
-              coalesce(sum(${min}) filter (where not cc.es_planificada), 0)::int as minutos,
+    q(`select count(*) filter (where not cc.es_planificada and not cc.fuera_servicio)::int as paradas,
+              coalesce(sum(${min}) filter (where not cc.es_planificada and not cc.fuera_servicio), 0)::int as minutos,
               count(*)::int as paradas_total,
               coalesce(sum(${min}), 0)::int as minutos_total,
               count(*) filter (where cc.es_planificada)::int as planificadas,
@@ -2107,7 +2110,9 @@ app.get('/api/analisis', async (req) => {
               count(distinct p.maquina_id)::int as equipos,
               coalesce(max(${min}) filter (where not cc.es_planificada), 0)::int as peor,
               coalesce(sum((${min} / 60.0) * (${personas}))
-                       filter (where not cc.es_planificada), 0)::numeric(12,1) as hh
+                       filter (where not cc.es_planificada and not cc.fuera_servicio), 0)::numeric(12,1) as hh
+              , count(*) filter (where cc.fuera_servicio)::int as equipos_fuera
+              , coalesce(sum(${min}) filter (where cc.fuera_servicio), 0)::int as minutos_fuera
               , count(*) filter (where p.origen = 'importado'
                                  and p.comentarios_operador = 'SIMULACIÓN')::int as simuladas
          ${base}`, params),
@@ -2201,10 +2206,10 @@ app.get('/api/analisis', async (req) => {
     // H.H. y paradas por mes: las horas-hombre son un indicador mensual, así que el
     // informe las muestra mes a mes cuando el rango abarca más de uno.
     q(`select to_char(p.hora_inicio at time zone 'America/Punta_Arenas', 'YYYY-MM') as mes,
-              count(*) filter (where not cc.es_planificada)::int as paradas,
-              coalesce(sum(${min}) filter (where not cc.es_planificada), 0)::int as minutos,
+              count(*) filter (where not cc.es_planificada and not cc.fuera_servicio)::int as paradas,
+              coalesce(sum(${min}) filter (where not cc.es_planificada and not cc.fuera_servicio), 0)::int as minutos,
               coalesce(sum((${min} / 60.0) * (${personas}))
-                       filter (where not cc.es_planificada), 0)::numeric(12,1) as hh
+                       filter (where not cc.es_planificada and not cc.fuera_servicio), 0)::numeric(12,1) as hh
          ${base}
         group by 1 order by 1`, params)
   ]);

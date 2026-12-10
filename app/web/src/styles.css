@@ -170,6 +170,13 @@ header{
   min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
 }
 .tile.run{background:linear-gradient(160deg,#17A05B,#0E7C46)}
+.tile.fuera{background:linear-gradient(160deg,#4B5563,#374151)}
+.tile.fuera .state{opacity:.95}
+.fuera-servicio{
+  margin:0 0 12px;height:52px;width:100%;border-radius:12px;border:1px dashed #98A2B3;background:#F8FAFC;
+  color:#334155;font:600 13.5px inherit;cursor:pointer
+}
+.fuera-servicio:hover{background:#EEF2F6}
 .tile.run:hover{filter:brightness(1.05)}
 .tile.stop{background:linear-gradient(160deg,#DC3B30,#AE2A21)}
 .tile.plan{background:linear-gradient(160deg,#C08A1E,#96690F)}
