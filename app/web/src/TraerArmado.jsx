@@ -164,7 +164,13 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
         lineasOk.map(f => ({ linea_id: f.linea_id, personas: f.personas, funciones: f.funciones })),
         maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas })),
         true,         // las funciones quedan como equipos (secciones) de la línea
-        (datos?.inicios || []).map(i => i.iso)
+        // cada tramo lleva SUS líneas (las que la asistencia marca a esa hora)
+        (datos?.inicios || []).map(i => ({
+          iso: i.iso,
+          especie: i.especie || null,
+          lineas: (i.lineas || []).map(c => porClave.get(String(c).toUpperCase())?.linea_id).filter(Boolean)
+        })),
+        datos?.especie || null
       );
       await onCargar(lineasOk.map(f => f.linea_id), datos?.inicio || null);
     } catch (e) {

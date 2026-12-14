@@ -371,6 +371,22 @@ async function personasConEspecie(fecha) {
   } catch { return { personas: 0, areas: [], especies: {} }; }
 }
 
+// Hora de término del proceso de un día según la asistencia (max proceso_termino).
+// La asistencia guarda la hora local como si fuera UTC: se devuelve en ISO -03:00.
+async function finAsistencia(fecha) {
+  if (!ASIS_URL || !ASIS_KEY) return null;
+  const cab = { apikey: ASIS_KEY, authorization: `Bearer ${ASIS_KEY}`, 'content-type': 'application/json' };
+  try {
+    const r = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_fin`,
+      { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
+    if (!r.ok) return null;
+    const v = await r.json();
+    const txt = String(v || '');
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(txt)) return null;
+    return `${txt.slice(0, 10)}T${txt.slice(11, 16)}:00-03:00`;
+  } catch { return null; }
+}
+
 app.get('/api/asistencia', async (req, reply) => {
   if (!ASIS_URL || !ASIS_KEY) {
     return reply.code(503).send({ error: 'la asistencia no está configurada (UCO_SUPABASE_URL / UCO_SUPABASE_ANON_KEY)' });
@@ -432,7 +448,9 @@ app.get('/api/asistencia', async (req, reply) => {
     // tramos con gente significativa (>= 10 % del día) y se abren como cortes.
     let inicios = [];
     try {
-      const ri = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_inicios`,
+      let ri = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_tramos`,
+        { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
+      if (!ri.ok) ri = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_inicios`,
         { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
       if (ri.ok) {
         const fi = await ri.json();
@@ -444,7 +462,8 @@ app.get('/api/asistencia', async (req, reply) => {
             hora: h.slice(11, 16),
             iso: `${h.slice(0, 10)}T${h.slice(11, 16)}:00-03:00`,
             personas: Number(f.personas) || 0,
-            lineas: String(f.lineas || '').split(',').filter(Boolean)
+            lineas: String(f.lineas || '').split(',').filter(Boolean),
+            especie: f.especie || null
           };
         });
       }
@@ -457,8 +476,12 @@ app.get('/api/asistencia', async (req, reply) => {
     const lineas = [...porLinea.values()]
       .map((l) => ({ ...l, especie: especies[l.linea] || null }))
       .sort((a, b) => a.linea.localeCompare(b.linea));
+    // especie del día: la de la línea con más gente (para marcarla en las líneas armadas)
+    const especie = lineas
+      .filter((l) => l.especie)
+      .sort((a, b) => b.personas - a.personas)[0]?.especie || null;
 
-    return { fecha, hoy, ultima, exacto, inicio, inicios, equipos, lineas };
+    return { fecha, hoy, ultima, exacto, inicio, inicios, equipos, lineas, especie };
   } catch (e) {
     return reply.code(502).send({ error: 'no pude leer la asistencia: ' + e.message });
   }
@@ -560,28 +583,82 @@ app.put('/api/lineas/armado', async (req, reply) => {
       const r = await q('update maquinas set personas_afectadas = $2 where id = $1 returning id', [mid, personas]);
       if (r.rowCount) hechas.push({ maquina_id: mid, personas });
     }
+    // Especie: la de cada tramo del día se marca en sus líneas (el último tramo manda)
+    // y en el proceso del turno.
+    const idEspecie = async (nombre) => {
+      if (!nombre) return null;
+      const original = String(nombre).trim();
+      const busca = original.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+      const r = await q(`select id from especies
+                          where upper(normalize(nombre, NFD)) like '%' || $1 || '%'
+                             or upper(normalize(codigo, NFD)) = $1 limit 1`, [busca]);
+      if (r.rowCount) return r.rows[0].id;
+      // si la especie que informa la asistencia no está en el catálogo, se crea
+      const codigo = busca.replace(/[^A-Z0-9]+/g, '-').slice(0, 24) || 'ESPECIE';
+      const nueva = await q(`insert into especies (codigo, nombre, activa)
+                             values ($1, $2, true)
+                             on conflict (codigo) do update set nombre = excluded.nombre
+                             returning id`,
+        [codigo, original.charAt(0).toUpperCase() + original.slice(1).toLowerCase()]);
+      return nueva.rows[0]?.id || null;
+    };
+    let especieProceso = null;
+    for (const ini of (Array.isArray(req.body?.inicios) ? req.body.inicios : [])) {
+      const id = await idEspecie(ini?.especie);
+      if (!id) continue;
+      especieProceso = id;
+      const idsT = (Array.isArray(ini?.lineas) ? ini.lineas : []).map(Number).filter(Number.isInteger);
+      if (idsT.length) await q('update lineas set especie_id = $1 where id = any($2::int[])', [id, idsT]);
+    }
+    if (!especieProceso && req.body?.especie) especieProceso = await idEspecie(req.body.especie);
+    if (especieProceso) {
+      await q(`update recetas set especie_id = $1
+                where id = (select proceso_id from turnos where id = fn_turno_para(now()))`, [especieProceso]);
+    }
+
     // Cortes del proceso: el primero arranca en la primera hora de la asistencia y
-    // cada tramo nuevo (cambio de proceso) abre otro corte; los anteriores se cierran.
+    // cada tramo nuevo (cambio de proceso) abre otro corte con SUS líneas (las que
+    // la asistencia marca en esa hora); los anteriores se cierran en esa hora.
     const inicios = (Array.isArray(req.body?.inicios) ? req.body.inicios : [])
-      .map((x) => new Date(x)).filter((d) => !Number.isNaN(d.getTime()))
-      .map((d) => d.toISOString()).sort();
+      .map((x) => ({
+        iso: new Date(typeof x === 'string' ? x : x?.iso).toISOString(),
+        lineas: Array.isArray(x?.lineas) ? x.lineas.map(Number).filter(Number.isInteger) : []
+      }))
+      .filter((x) => !Number.isNaN(new Date(x.iso).getTime()))
+      .sort((a, b) => a.iso.localeCompare(b.iso));
+
+    const lineasDeCorte = async (ids) => {
+      if (!ids?.length) return [];
+      const r = await q(`select l.id, l.nombre,
+                                (select count(*) from linea_maquinas lm where lm.linea_id = l.id)::int as maquinas
+                           from lineas l where l.id = any($1::int[]) order by l.orden, l.nombre`, [ids]);
+      return r.rows.map((x) => ({ linea_id: x.id, nombre: x.nombre, maquinas: x.maquinas }));
+    };
+
     let cortes = 0;
     if (inicios.length) {
       const t = await q('select id from turnos where id = fn_turno_para(now())');
       const turnoId = t.rows[0]?.id;
-      const ultimo = turnoId ? (await q(`select * from turno_procesos where turno_id = $1
-                                          order by (hasta is null) desc, desde desc limit 1`, [turnoId])).rows[0] : null;
-      if (ultimo) {
-        await q('update turno_procesos set desde = $2 where id = $1', [ultimo.id, inicios[0]]);
+      // el corte base es el primero del turno (así repetir la carga no duplica nada)
+      const base = turnoId ? (await q(`select * from turno_procesos where turno_id = $1
+                                        order by desde asc limit 1`, [turnoId])).rows[0] : null;
+      if (base) {
+        const l0 = await lineasDeCorte(inicios[0].lineas);
+        await q('update turno_procesos set desde = $2, lineas = $3 where id = $1',
+          [base.id, inicios[0].iso, JSON.stringify(l0.length ? l0 : (base.lineas || []))]);
         for (const ini of inicios.slice(1)) {
-          const ya = await q('select id from turno_procesos where turno_id = $1 and desde = $2', [turnoId, ini]);
-          if (ya.rowCount) continue;
+          const ya = await q('select id from turno_procesos where turno_id = $1 and desde = $2', [turnoId, ini.iso]);
+          const ls = await lineasDeCorte(ini.lineas);
+          if (ya.rowCount) {
+            if (ls.length) await q('update turno_procesos set lineas = $2 where id = $1', [ya.rows[0].id, JSON.stringify(ls)]);
+            continue;
+          }
           // primero se cierra el corte abierto (sólo puede haber uno abierto)
           await q(`update turno_procesos set hasta = $2
-                    where turno_id = $1 and (hasta is null or hasta > $2) and desde < $2`, [turnoId, ini]);
+                    where turno_id = $1 and (hasta is null or hasta > $2) and desde < $2`, [turnoId, ini.iso]);
           await q(`insert into turno_procesos (turno_id, receta_id, desde, hasta, lineas, usuario)
                    values ($1, $2, $3, null, $4, 'asistencia')`,
-            [turnoId, ultimo.receta_id, ini, JSON.stringify(ultimo.lineas || [])]);
+            [turnoId, base.receta_id, ini.iso, JSON.stringify(ls.length ? ls : (base.lineas || []))]);
         }
         // cada corte termina donde empieza el siguiente; el último queda abierto
         await q(`update turno_procesos c
@@ -591,7 +668,23 @@ app.put('/api/lineas/armado', async (req, reply) => {
         cortes = inicios.length;
       }
     }
-    return { ok: true, lineas: hechas, cortes };
+    // Los cortes de días anteriores que quedaron abiertos se cierran con la hora de
+    // término que informa la asistencia de ese día.
+    let cerrados = 0;
+    try {
+      const abiertos = await q(`select c.id, t.fecha::date::text as fecha
+                                  from turno_procesos c join turnos t on t.id = c.turno_id
+                                 where c.hasta is null
+                                   and c.turno_id <> (select id from turnos where id = fn_turno_para(now()))`);
+      for (const c of abiertos.rows) {
+        const fin = await finAsistencia(c.fecha);
+        if (!fin) continue;
+        await q('update turno_procesos set hasta = $2 where id = $1', [c.id, fin]);
+        cerrados += 1;
+      }
+    } catch { /* si la asistencia no responde quedan como estaban */ }
+
+    return { ok: true, lineas: hechas, cortes, cerrados };
   } catch (e) {
     return reply.code(400).send({ error: e.message });
   }
