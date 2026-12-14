@@ -547,7 +547,10 @@ app.get('/api/asistencia', async (req, reply) => {
       .filter((l) => l.especie)
       .sort((a, b) => b.personas - a.personas)[0]?.especie || null;
 
-    return { fecha, hoy, ultima, exacto, inicio, inicios, equipos, lineas, especie };
+    // la hora de inicio del proceso es el primer tramo con gente (no el min() de la
+    // asistencia, que puede ser una marcación aislada de madrugada)
+    const inicioReal = inicios.length ? inicios[0].iso : inicio;
+    return { fecha, hoy, ultima, exacto, inicio: inicioReal, inicios, equipos, lineas, especie };
   } catch (e) {
     return reply.code(502).send({ error: 'no pude leer la asistencia: ' + e.message });
   }
@@ -557,7 +560,8 @@ app.get('/api/asistencia', async (req, reply) => {
 app.get('/api/lineas', async () => {
   const [lineas, trama, funciones] = await Promise.all([
     q(`select v.*, l.personas_afectadas,
-              (select e.nombre from especies e where e.id = l.especie_id) as especie
+              (select e.nombre from especies e where e.id = l.especie_id) as especie,
+              (select p.nombre from productos p where p.id = l.producto_id) as producto
          from v_linea_estado v join lineas l on l.id = v.linea_id
         order by v.orden, v.nombre`),
     q(`select lm.linea_id, lm.posicion, lm.rama, lm.detiene_linea, lm.fin_linea, lm.pos_x, lm.pos_y,
@@ -585,6 +589,38 @@ app.put('/api/lineas/armado', async (req, reply) => {
     return reply.code(400).send({ error: 'no hay líneas ni equipos para cargar' });
   }
   const hechas = [];
+  // catálogos para resolver especie y producto de las secciones sin ir a la base por cada una
+  const normCat = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+  let espCat = [];
+  let prodCat = [];
+  try {
+    const [re, rp] = await Promise.all([
+      q('select id, nombre, codigo from especies'),
+      q('select id, nombre, codigo from productos')
+    ]);
+    espCat = re.rows.map((r) => ({ id: r.id, n: normCat(r.nombre), c: normCat(r.codigo) }));
+    prodCat = rp.rows.map((r) => ({ id: r.id, n: normCat(r.nombre), c: normCat(r.codigo) }));
+  } catch { /* sin catálogos se usan null */ }
+  const buscarEspecie = async (nombre) => {
+    if (!nombre) return null;
+    const b = normCat(nombre);
+    const hit = espCat.find((x) => x.n === b || x.c === b || x.n.includes(b));
+    if (hit) return hit.id;
+    const codigo = b.replace(/[^A-Z0-9]+/g, '-').slice(0, 24) || 'ESPECIE';
+    const r = await q(`insert into especies (codigo, nombre, activa) values ($1, $2, true)
+                       on conflict (codigo) do update set nombre = excluded.nombre returning id`,
+      [codigo, String(nombre).trim().toLowerCase().replace(/^\w/, (c) => c.toUpperCase())]);
+    const id = r.rows[0]?.id || null;
+    if (id) espCat.push({ id, n: b, c: codigo });
+    return id;
+  };
+  const buscarProducto = (nombre) => {
+    if (!nombre) return null;
+    const b = normCat(nombre);
+    const hit = prodCat.find((x) => x.n === b || x.c === b || x.n.startsWith(b));
+    return hit ? hit.id : null;
+  };
+
   try {
     for (const f of filas) {
       const id = Number(f?.linea_id);
@@ -622,41 +658,50 @@ app.put('/api/lineas/armado', async (req, reply) => {
       if (req.body?.secciones === true && lista.length) {
         const primera = (await q(`select m.area_id from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
                                    where lm.linea_id = $1 order by lm.posicion, lm.rama limit 1`, [id])).rows[0];
-        const area = primera?.area_id;
+        const area = primera?.area_id || 1;
         const nomLinea = (await q('select nombre from lineas where id = $1', [id])).rows[0]?.nombre || `Línea ${id}`;
         const veces = new Map();
         for (const x of lista) veces.set(x.nombre, (veces.get(x.nombre) || 0) + 1);
-        const seccionIds = [];
+
+        const codigos = [];
+        const nombres = [];
+        const cortos = [];
+        const gentes = [];
+        const espIds = [];
+        const prodIds = [];
         for (const fn of lista) {
           const repetida = veces.get(fn.nombre) > 1;
-          const nomCorto = (repetida && fn.producto ? `${fn.nombre} · ${fn.producto}` : fn.nombre).slice(0, 40);
-          const sufijo = (fn.especie ? `-${slug(fn.especie)}` : '') + (fn.producto ? `-${slug(fn.producto)}` : '');
-          const cod = (`SEC-${id}-${slug(fn.nombre)}${sufijo}`).slice(0, 40);
-          const nombreLargo = `${fn.nombre} · ${nomLinea} · ${fn.especie || 'sin especie'} · ${fn.producto || 'sin producto'}`.slice(0, 120);
-          const espId = fn.especie ? await idEspecieCat(fn.especie) : null;
-          const prodId = await idProductoCat(fn.producto);
-          const ex = await q('select id from maquinas where codigo = $1 limit 1', [cod]);
-          let mid;
-          if (ex.rowCount) {
-            mid = ex.rows[0].id;
-            await q(`update maquinas set nombre = $2, nombre_corto = $3, personas_afectadas = $4,
-                                              especie_id = $5, producto_id = $6
-                      where id = $1`, [mid, nombreLargo, nomCorto, fn.personas, espId, prodId]);
-          } else {
-            const ins = await q(`insert into maquinas
-                (area_id, codigo, nombre, nombre_corto, criticidad, activa, personas_afectadas, especie_id, producto_id)
-                values ($1, $2, $3, $4, 2, true, $5, $6, $7) returning id`,
-              [area, cod, nombreLargo, nomCorto, fn.personas, espId, prodId]);
-            mid = ins.rows[0].id;
-          }
-          const yaEn = await q('select 1 from linea_maquinas where linea_id = $1 and maquina_id = $2', [id, mid]);
-          if (!yaEn.rowCount) {
-            const pos = (await q('select coalesce(max(posicion), 0) + 1 as p from linea_maquinas where linea_id = $1', [id])).rows[0].p;
-            await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
-                     values ($1, $2, $3, 1, false, false) on conflict do nothing`, [id, mid, Number(pos)]);
-          }
-          seccionIds.push(mid);
+          codigos.push((`SEC-${id}-${slug(fn.nombre)}` + (fn.especie ? `-${slug(fn.especie)}` : '')
+            + (fn.producto ? `-${slug(fn.producto)}` : '')).slice(0, 40));
+          nombres.push(`${fn.nombre} · ${nomLinea} · ${fn.especie || 'sin especie'} · ${fn.producto || 'sin producto'}`.slice(0, 120));
+          cortos.push((repetida && fn.producto ? `${fn.nombre} · ${fn.producto}` : fn.nombre).slice(0, 40));
+          gentes.push(fn.personas);
+          espIds.push(await buscarEspecie(fn.especie));
+          prodIds.push(buscarProducto(fn.producto));
         }
+
+        // un solo upsert para todas las secciones de la línea
+        const ups = await q(`
+          insert into maquinas (area_id, codigo, nombre, nombre_corto, criticidad, activa,
+                                personas_afectadas, especie_id, producto_id)
+          select $1, t.codigo, t.nombre, t.corto, 2, true, t.personas, t.esp, t.prod
+            from unnest($2::text[], $3::text[], $4::text[], $5::int[], $6::int[], $7::int[])
+              as t(codigo, nombre, corto, personas, esp, prod)
+          on conflict (codigo) do update
+             set nombre = excluded.nombre, nombre_corto = excluded.nombre_corto,
+                 personas_afectadas = excluded.personas_afectadas,
+                 especie_id = excluded.especie_id, producto_id = excluded.producto_id
+          returning id, codigo`, [area, codigos, nombres, cortos, gentes, espIds, prodIds]);
+        const idPorCodigo = new Map(ups.rows.map((r) => [r.codigo, r.id]));
+        const seccionIds = codigos.map((c) => idPorCodigo.get(c)).filter(Boolean);
+
+        // producto principal de la línea: el de la función con más gente
+        let prodPrincipal = null;
+        let mejorGente = -1;
+        lista.forEach((fn, i) => {
+          if (prodIds[i] && fn.personas > mejorGente) { mejorGente = fn.personas; prodPrincipal = prodIds[i]; }
+        });
+        if (prodPrincipal) await q('update lineas set producto_id = $2 where id = $1', [id, prodPrincipal]);
 
         // La línea queda armada con: eventualidades + tríos + equipos de empaque +
         // las secciones (funciones) en el orden de la asistencia.
@@ -676,11 +721,11 @@ app.put('/api/lineas/armado', async (req, reply) => {
         await q(`delete from linea_conexiones where linea_id = $1
                   and (not (desde_maquina_id = any($2::int[])) or not (hasta_maquina_id = any($2::int[])))`,
           [id, idsFinal]);
-        for (let i = 0; i < finales.length; i += 1) {
-          await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
-                   values ($1, $2, $3, 1, $4, $5)`,
-            [id, finales[i].maquina_id, i + 1, !!finales[i].detiene_linea, i === finales.length - 1]);
-        }
+        await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
+                 select $1, t.mid, t.pos, 1, t.cuello, t.fin
+                   from unnest($2::int[], $3::int[], $4::bool[], $5::bool[]) as t(mid, pos, cuello, fin)`,
+          [id, idsFinal, idsFinal.map((_, i) => i + 1), finales.map((x) => !!x.detiene_linea),
+           finales.map((_, i) => i === finales.length - 1)]);
       }
       hechas.push({ linea_id: id, personas });
     }

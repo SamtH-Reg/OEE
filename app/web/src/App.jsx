@@ -2077,7 +2077,7 @@ export default function App({ usuario, onSalir }) {
                       <b>{l.nombre}</b>
                       <small>
                         {l.maquinas} máquinas · {st.estado === 'operando' ? 'operando' : st.causa}
-                        {l.especie ? ` · ${l.especie}` : ''}
+                        {l.especie || l.producto ? ` · ${[l.especie, l.producto].filter(Boolean).join(' ')}` : ''}
                       </small>
                     </span>
                     <span className={`pill ${st.estado}`}>
@@ -2103,7 +2103,11 @@ export default function App({ usuario, onSalir }) {
               <div className={`line-head ${estadoLinea(lineaActual).estado}`}>
                 <div className="lh-linea">
                   <b>{lineaActual.nombre}</b>
-                  {lineaActual.especie && <em className="ln-especie">{lineaActual.especie}</em>}
+                  {(lineaActual.especie || lineaActual.producto) && (
+                    <em className="ln-especie">
+                      {[lineaActual.especie, lineaActual.producto].filter(Boolean).join(' · ')}
+                    </em>
+                  )}
                 </div>
                 <span>
                   {estadoLinea(lineaActual).estado === 'operando'
