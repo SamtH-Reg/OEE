@@ -190,6 +190,9 @@ export default function Analisis({ onClose }) {
     filas.push(['Paradas abiertas', data.resumen.abiertas]);
     filas.push(['Paradas planificadas', data.resumen.planificadas]);
     filas.push(['Minutos planificados (fuera del Pareto)', data.resumen.minutos_planificados]);
+    filas.push(['Detenciones generales de planta', data.resumen.generales || 0]);
+    filas.push(['Minutos de detenciones generales', data.resumen.minutos_generales || 0]);
+    filas.push(['H.H. de detenciones generales', data.resumen.hh_generales || 0]);
     filas.push(['Equipos fuera de servicio', data.resumen.equipos_fuera || 0]);
     filas.push(['Minutos fuera de servicio (fuera del Pareto)', data.resumen.minutos_fuera || 0]);
     filas.push([]);
@@ -353,6 +356,12 @@ export default function Analisis({ onClose }) {
                 <div className="an-kpi">
                   <b>{r.equipos_fuera}</b>
                   <small>fuera de servicio · {fmt(r.minutos_fuera)} sin contar como pérdida</small>
+                </div>
+              )}
+              {r.generales > 0 && (
+                <div className="an-kpi">
+                  <b>{r.generales}</b>
+                  <small>detenciones generales · {fmt(r.minutos_generales)} · {hh(r.hh_generales)} (sin líneas armadas)</small>
                 </div>
               )}
             </div>

@@ -1900,7 +1900,21 @@ export default function App({ usuario, onSalir }) {
           <span>{pend === 0 ? 'sin pendientes' : `${pend} ${pend === 1 ? 'pendiente' : 'pendientes'}`}</span>
         </div>
 
-        {puedeSupervisar && (
+        {puedeSupervisar && cat?.general && (
+          <button className="btn-general en-curso"
+                  onClick={async () => {
+                    try {
+                      const r = await api.cerrarGeneral(cat.general.id, {});
+                      await refrescar();
+                      setToast({ titulo: 'Producción reanudada',
+                                 detalle: `detención general cerrada · ${r.personas ?? cat.general.personas} personas` });
+                    } catch (e) { setError(e.message); }
+                  }}
+                  title="Cerrar la detención general en curso">
+            ▶ Reanudar producción
+          </button>
+        )}
+        {puedeSupervisar && !cat?.general && (
           <button className="btn-general" onClick={() => setGeneral({
             causa: (cat?.causas || []).find(c => /desabastecimiento de materia prima/i.test(c.descripcion))?.id || '',
             desde: aInput(new Date()), hasta: '', comentario: ''
@@ -2817,7 +2831,11 @@ export default function App({ usuario, onSalir }) {
         <div className="confirma-capa" onClick={() => setGeneral(null)}>
           <div className="confirma" onClick={e => e.stopPropagation()}>
             <h3>Detención general</h3>
-            <p>Para toda la producción: las líneas del turno y los equipos de túnel continuo. Si dejás el fin vacío queda en curso.</p>
+            <p>
+              {lineasTurno.length
+                ? 'Para toda la producción: las líneas del turno y los equipos de túnel continuo. Si dejás el fin vacío queda en curso.'
+                : 'Hoy no hay líneas armadas (proceso manual): se registra para las áreas de producción de la asistencia —los registros con especie— y descuenta sus H.H. Si dejás el fin vacío queda en curso.'}
+            </p>
             <label className="an-campo">Causa
               <select value={general.causa} onChange={e => setGeneral({ ...general, causa: e.target.value })}>
                 {(cat?.causas || []).filter(c => !c.es_planificada).map(c => (
@@ -2849,7 +2867,12 @@ export default function App({ usuario, onSalir }) {
                   setGeneral(null);
                   await refrescar();
                   api.monitor().then(setMonitor).catch(() => {});
-                  setToast({ titulo: 'Detención general', detalle: `${r.paradas ?? 0} equipos detenidos` });
+                  setToast({
+                    titulo: 'Detención general',
+                    detalle: r.tipo === 'planta'
+                      ? `${r.personas ?? 0} personas afectadas · áreas ${(r.areas || []).join(', ') || '—'}`
+                      : `${r.paradas ?? 0} equipos detenidos`
+                  });
                 } catch (e) { setError(e.message); }
               }}>Detener producción</button>
             </div>

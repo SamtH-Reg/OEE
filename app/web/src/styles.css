@@ -2054,6 +2054,8 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
   color:#A82C2C;font:600 13px inherit;cursor:pointer;white-space:nowrap
 }
 .btn-general:hover{background:#FBE6E4}
+.btn-general.en-curso{border-color:#B7E0C6;background:#EAF7EF;color:#0F5B36}
+.btn-general.en-curso:hover{background:#DDF1E5}
 @media (pointer:coarse){ .btn-general{height:46px;font-size:14px} }
 
 /* detalle de la parada debajo de la causa */

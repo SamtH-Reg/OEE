@@ -154,6 +154,9 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
           {r?.equipos_fuera > 0 && (
             <div><b>{r.equipos_fuera}</b><span>fuera de servicio · {fmtMin(r.minutos_fuera)}</span></div>
           )}
+          {r?.generales > 0 && (
+            <div><b>{r.generales}</b><span>detenciones generales · {fmtMin(r.minutos_generales)} · {hh(r.hh_generales)}</span></div>
+          )}
           <div className="k-ancho">
             <b>{peorEquipo ? peorEquipo.nombre : '—'}</b>
             <span>el que más problemas dio{peorEquipo ? ` · ${peorEquipo.paradas} paradas · ${fmtMin(peorEquipo.minutos)}` : ''}</span>

@@ -298,7 +298,7 @@ app.get('/api/catalogo', async () => {
   // El turno se asegura en una sentencia aparte: si se llamara dentro del SELECT,
   // la fila recién insertada no sería visible para esa misma sentencia.
   await q('select fn_asegurar_turno(now())');
-  const [areas, maquinas, categorias, causas, turno, maquinaCausas] = await Promise.all([
+  const [areas, maquinas, categorias, causas, turno, maquinaCausas, generalAbierta] = await Promise.all([
     q('select id, codigo, nombre from areas where activa order by orden, nombre'),
     q(`select id, area_id, codigo, nombre, nombre_corto, criticidad
          from maquinas where activa order by area_id, orden, nombre`),
@@ -312,6 +312,8 @@ app.get('/api/catalogo', async () => {
          left join recetas r on r.id = t.proceso_id
         where t.id = fn_turno_para(now())`),
     q('select maquina_id, codigo_causa_id from maquina_causas'),
+    q(`select id, hora_inicio, personas, areas from detenciones_generales
+        where hora_fin is null order by hora_inicio desc limit 1`),
     q('select * from v_receta_etapas'),
     q('select id, proceso_id, cerrado from turnos where id = fn_turno_para(now())'),
     q(`select id, linea_id, linea, proceso, archivada_en, usuario
@@ -319,6 +321,7 @@ app.get('/api/catalogo', async () => {
         order by archivada_en desc limit 40`)
   ]);
   return {
+    general: generalAbierta.rows[0] || null,
     areas: areas.rows,
     maquinas: maquinas.rows,
     categorias: categorias.rows,
@@ -340,6 +343,29 @@ function diaLocal() {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Punta_Arenas', year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(new Date());
+}
+
+// Personas de la asistencia que tienen especie: son las áreas de producción, las que
+// se afectan cuando hay una detención general (corte de luz, desabastecimiento).
+async function personasConEspecie(fecha) {
+  if (!ASIS_URL || !ASIS_KEY) return { personas: 0, areas: [] };
+  const cab = { apikey: ASIS_KEY, authorization: `Bearer ${ASIS_KEY}`, 'content-type': 'application/json' };
+  try {
+    const r = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_especie`,
+      { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
+    if (!r.ok) return { personas: 0, areas: [] };
+    const filas = await r.json();
+    const porArea = new Map();
+    for (const f of filas) {
+      if (!f.especie) continue;
+      const k = String(f.linea || '').trim().toUpperCase();
+      porArea.set(k, Math.max(porArea.get(k) || 0, Number(f.personas) || 0));
+    }
+    return {
+      personas: [...porArea.values()].reduce((a, b) => a + b, 0),
+      areas: [...porArea.keys()]
+    };
+  } catch { return { personas: 0, areas: [] }; }
 }
 
 app.get('/api/asistencia', async (req, reply) => {
@@ -2099,7 +2125,7 @@ app.get('/api/analisis', async (req) => {
      group by k`, params);
 
   const [resumen, porCausa, porEquipo, porLinea, porDia, porTurno, historial, lineas, causaPorEquipo,
-         tiempoReal, causaReal, diaReal, turnoReal, porMes] = await Promise.all([
+         tiempoReal, causaReal, diaReal, turnoReal, generales, porMes] = await Promise.all([
     q(`select count(*) filter (where not cc.es_planificada and not cc.fuera_servicio)::int as paradas,
               coalesce(sum(${min}) filter (where not cc.es_planificada and not cc.fuera_servicio), 0)::int as minutos,
               count(*)::int as paradas_total,
@@ -2205,6 +2231,13 @@ app.get('/api/analisis', async (req) => {
     realPor(`coalesce(tu.nombre, '—')`),
     // H.H. y paradas por mes: las horas-hombre son un indicador mensual, así que el
     // informe las muestra mes a mes cuando el rango abarca más de uno.
+    // detenciones generales de planta (días sin líneas armadas: procesos manuales)
+    q(`select count(*)::int as n,
+              coalesce(sum(extract(epoch from (coalesce(hora_fin, now()) - hora_inicio)) / 60), 0)::int as minutos,
+              coalesce(sum((extract(epoch from (coalesce(hora_fin, now()) - hora_inicio)) / 3600.0) * personas), 0)::numeric(12,1) as hh,
+              coalesce(max(personas), 0)::int as personas
+         from detenciones_generales
+        where hora_inicio >= $1 and hora_inicio < $2`, params),
     q(`select to_char(p.hora_inicio at time zone 'America/Punta_Arenas', 'YYYY-MM') as mes,
               count(*) filter (where not cc.es_planificada and not cc.fuera_servicio)::int as paradas,
               coalesce(sum(${min}) filter (where not cc.es_planificada and not cc.fuera_servicio), 0)::int as minutos,
@@ -2244,7 +2277,14 @@ app.get('/api/analisis', async (req) => {
       ...resumen.rows[0],
       // minutos = tiempo real con la planta detenida (sin sumar paradas simultáneas)
       minutos_suma: resumen.rows[0].minutos,
-      minutos: tiempoReal.rows[0]?.minutos ?? resumen.rows[0].minutos
+      minutos: (tiempoReal.rows[0]?.minutos ?? resumen.rows[0].minutos)
+        + (generales.rows[0]?.minutos || 0),
+      // detenciones generales de planta (días sin líneas): cuentan H.H., no minutos de línea
+      generales: generales.rows[0]?.n || 0,
+      minutos_generales: generales.rows[0]?.minutos || 0,
+      hh_generales: generales.rows[0]?.hh || 0,
+      personas_generales: generales.rows[0]?.personas || 0,
+      hh: Number(resumen.rows[0].hh || 0) + Number(generales.rows[0]?.hh || 0)
     },
     porCausa: pareto,
     porEquipo: porEquipo.rows,
@@ -2369,6 +2409,18 @@ app.post('/api/turnos/detencion-general', async (req, reply) => {
     const tuneles = await q(`select id from maquinas
                               where nombre ilike '%tunel%' or nombre ilike '%túnel%'`);
 
+    // Día sin líneas armadas (procesos manuales): la detención general es de planta y
+    // afecta a la gente de la asistencia que tiene especie (áreas de producción).
+    if (!lineas.rowCount) {
+      const { personas, areas } = await personasConEspecie(diaLocal());
+      const r = await q(`insert into detenciones_generales
+          (turno_id, codigo_causa_id, hora_inicio, hora_fin, personas, areas, comentario, creado_por)
+          values ($1, $2, $3, $4, $5, $6, $7, $8) returning id, hora_inicio, hora_fin`,
+        [turnoId, causaId, inicio.toISOString(), fin ? fin.toISOString() : null, personas,
+         areas.join(','), texto(b.comentario, 300), texto(req.usuario?.nombre, 80)]);
+      return { ok: true, tipo: 'planta', id: r.rows[0].id, paradas: 0, personas, areas };
+    }
+
     let creadas = 0;
     const insertar = async (maquinaId, lineaId, alcance) => {
       const ya = await q(`select 1 from registro_paradas
@@ -2398,6 +2450,19 @@ app.post('/api/turnos/detencion-general', async (req, reply) => {
   } catch (e) {
     return reply.code(400).send({ error: e.message });
   }
+});
+
+// Cerrar una detención general de planta (la que no tiene líneas asociadas).
+app.patch('/api/detenciones-generales/:id', async (req, reply) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return reply.code(400).send({ error: 'detención inválida' });
+  const b = req.body || {};
+  const fin = b.hasta ? new Date(b.hasta) : new Date();
+  if (Number.isNaN(fin.getTime())) return reply.code(400).send({ error: 'hora de fin inválida' });
+  const r = await q(`update detenciones_generales set hora_fin = $2 where id = $1
+                     returning id, hora_inicio, hora_fin, personas`, [id, fin.toISOString()]);
+  if (!r.rowCount) return reply.code(404).send({ error: 'no encontré esa detención' });
+  return { ok: true, ...r.rows[0] };
 });
 
 // Ajustar las horas del corte de proceso abierto (desde / hasta).
