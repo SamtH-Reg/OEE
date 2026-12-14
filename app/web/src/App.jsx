@@ -2077,6 +2077,7 @@ export default function App({ usuario, onSalir }) {
                       <b>{l.nombre}</b>
                       <small>
                         {l.maquinas} máquinas · {st.estado === 'operando' ? 'operando' : st.causa}
+                        {l.especie ? ` · ${l.especie}` : ''}
                       </small>
                     </span>
                     <span className={`pill ${st.estado}`}>
@@ -2100,7 +2101,10 @@ export default function App({ usuario, onSalir }) {
           {lineaActual ? (
             <>
               <div className={`line-head ${estadoLinea(lineaActual).estado}`}>
-                <b>{lineaActual.nombre}</b>
+                <div className="lh-linea">
+                  <b>{lineaActual.nombre}</b>
+                  {lineaActual.especie && <em className="ln-especie">{lineaActual.especie}</em>}
+                </div>
                 <span>
                   {estadoLinea(lineaActual).estado === 'operando'
                     ? 'Línea operando'

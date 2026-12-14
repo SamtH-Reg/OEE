@@ -490,7 +490,8 @@ app.get('/api/asistencia', async (req, reply) => {
 // ---------------- líneas y tramas ----------------
 app.get('/api/lineas', async () => {
   const [lineas, trama, funciones] = await Promise.all([
-    q(`select v.*, l.personas_afectadas
+    q(`select v.*, l.personas_afectadas,
+              (select e.nombre from especies e where e.id = l.especie_id) as especie
          from v_linea_estado v join lineas l on l.id = v.linea_id
         order by v.orden, v.nombre`),
     q(`select lm.linea_id, lm.posicion, lm.rama, lm.detiene_linea, lm.fin_linea, lm.pos_x, lm.pos_y,
