@@ -81,8 +81,8 @@ export const api = {
   guardarFunciones: (id, funciones) =>
     req(`/api/lineas/${id}/funciones`, { method: 'PUT', body: JSON.stringify({ funciones }) }),
   asistencia: (fecha) => req('/api/asistencia' + (fecha ? `?fecha=${fecha}` : '')),
-  cargarArmado: (lineas, maquinas) =>
-    req('/api/lineas/armado', { method: 'PUT', body: JSON.stringify({ lineas, maquinas: maquinas || [] }) }),
+  cargarArmado: (lineas, maquinas, secciones) =>
+    req('/api/lineas/armado', { method: 'PUT', body: JSON.stringify({ lineas, maquinas: maquinas || [], secciones: !!secciones }) }),
   copiarLinea: (id, b) => req(`/api/lineas/${id}/copiar`, { method: 'POST', body: JSON.stringify(b) }),
   eliminarLinea: (id) => req(`/api/lineas/${id}`, { method: 'DELETE' }),
   crearMaquina: (b) => req('/api/maquinas', { method: 'POST', body: JSON.stringify(b) }),

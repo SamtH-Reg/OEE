@@ -1314,6 +1314,9 @@ header{
 .armado-estado{padding:16px 2px;color:var(--muted);font-size:13.5px}
 .armado-nota{font-size:12.5px;color:var(--muted);background:var(--panel2);border-radius:9px;padding:8px 10px}
 .armado-sep{flex:1}
+.armado-check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);cursor:pointer;
+  padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.armado-check input{width:18px;height:18px;accent-color:var(--accent)}
 .armado-manual{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
 .armado-tabla{border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .armado-tabla .an-tabla{border:0}

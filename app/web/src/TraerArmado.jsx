@@ -71,6 +71,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
   const [filas, setFilas] = useState([]);        // cruce con las líneas del tablero
   const [error, setError] = useState(null);
   const [guardando, setGuardando] = useState(false);
+  const [secciones, setSecciones] = useState(false);  // funciones como equipos (secciones) en la línea
   const [pegar, setPegar] = useState(false);     // respaldo: pegar a mano
   const [texto, setTexto] = useState('');
   const [aviso, setAviso] = useState(null);
@@ -157,7 +158,8 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     try {
       await api.cargarArmado(
         lineasOk.map(f => ({ linea_id: f.linea_id, personas: f.personas, funciones: f.funciones })),
-        maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas }))
+        maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas })),
+        secciones
       );
       await onCargar(lineasOk.map(f => f.linea_id), datos?.inicio || null);
     } catch (e) {
@@ -239,6 +241,11 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
                 Quedan fuera {fuera.map(f => f.clave).join(', ')}: no hay línea con ese nombre en el tablero.
               </div>
             )}
+
+            <label className="armado-check" title="Crea en cada línea un equipo por función (FILETEO, RECORTE…) con su gente, para cortar horas por sección">
+              <input type="checkbox" checked={secciones} onChange={e => setSecciones(e.target.checked)} />
+              Agregar las funciones como equipos (secciones) en la línea
+            </label>
 
             <div className="armado-acciones">
               <button className="armado-archivo" onClick={() => setPegar(v => !v)}>Pegar a mano</button>

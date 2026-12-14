@@ -864,7 +864,7 @@ export default function App({ usuario, onSalir }) {
     }
     const parada = Math.min(total, Math.round(paradaMs / 60000));
     return { total, parada, trabajo: Math.max(0, total - parada),
-             cerrado: Boolean(ref?.hasta), desde: ref?.desde, hasta: ref?.hasta };
+             cerrado: Boolean(ref?.hasta), desde: ref?.desde || desde, hasta: ref?.hasta };
   }
 
   // Detener el proceso completo: la parada va sobre el cuello de la línea (o su

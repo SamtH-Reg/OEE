@@ -486,6 +486,33 @@ app.put('/api/lineas/armado', async (req, reply) => {
             [id, limpias.map(x => x.nombre), limpias.map(x => x.personas), limpias.map(x => x.orden)]);
         }
       }
+      // Secciones: cada función del armado como un equipo de la línea, con su gente.
+      // Sirve para cortar horas por sección en los días de proceso manual.
+      if (req.body?.secciones === true && Array.isArray(f?.funciones)) {
+        const area = (await q(`select m.area_id from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
+                                where lm.linea_id = $1 order by lm.posicion, lm.rama limit 1`, [id])).rows[0]?.area_id;
+        for (const fn of f.funciones) {
+          const nombre = String(fn?.nombre || '').trim();
+          const gente = Math.max(0, Math.round(Number(fn?.personas) || 0));
+          if (!nombre) continue;
+          const ex = await q(`select m.id from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
+                               where lm.linea_id = $1 and upper(m.nombre_corto) = upper($2) limit 1`, [id, nombre]);
+          if (ex.rowCount) {
+            await q('update maquinas set personas_afectadas = $2 where id = $1', [ex.rows[0].id, gente]);
+            continue;
+          }
+          const cod = `SEC-${id}-${nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 14)}`;
+          const ins = await q(`insert into maquinas (area_id, codigo, nombre, nombre_corto, criticidad, activa, personas_afectadas)
+                               values ($1, $2, $3, $4, 2, true, $5)
+                               on conflict (codigo) do update set personas_afectadas = excluded.personas_afectadas
+                               returning id`,
+            [area, cod, nombre, nombre.slice(0, 40), gente]);
+          const pos = (await q('select coalesce(max(posicion), 0) + 1 as p from linea_maquinas where linea_id = $1', [id])).rows[0].p;
+          await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
+                   values ($1, $2, $3, 1, false, false) on conflict do nothing`, [id, ins.rows[0].id, Number(pos)]);
+        }
+      }
       hechas.push({ linea_id: id, personas });
     }
     // equipos que no pertenecen a una línea (empaque / túnel) pero también tienen gente
