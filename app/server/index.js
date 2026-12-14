@@ -548,6 +548,7 @@ app.put('/api/lineas/armado', async (req, reply) => {
                                    where lm.linea_id = $1 order by lm.posicion, lm.rama limit 1`, [id])).rows[0];
         const area = primera?.area_id;
         const nomLinea = (await q('select nombre from lineas where id = $1', [id])).rows[0]?.nombre || `Línea ${id}`;
+        const seccionIds = [];
         for (const fn of f.funciones) {
           const nombre = String(fn?.nombre || '').trim();
           const gente = Math.max(0, Math.round(Number(fn?.personas) || 0));
@@ -556,6 +557,7 @@ app.put('/api/lineas/armado', async (req, reply) => {
                                where lm.linea_id = $1 and upper(m.nombre_corto) = upper($2) limit 1`, [id, nombre]);
           if (ex.rowCount) {
             await q('update maquinas set personas_afectadas = $2 where id = $1', [ex.rows[0].id, gente]);
+            seccionIds.push(ex.rows[0].id);
             continue;
           }
           // el nombre largo lleva la línea para no chocar con otra sección del mismo
@@ -572,6 +574,32 @@ app.put('/api/lineas/armado', async (req, reply) => {
           const pos = (await q('select coalesce(max(posicion), 0) + 1 as p from linea_maquinas where linea_id = $1', [id])).rows[0].p;
           await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
                    values ($1, $2, $3, 1, false, false) on conflict do nothing`, [id, ins.rows[0].id, Number(pos)]);
+          seccionIds.push(ins.rows[0].id);
+        }
+
+        // La línea queda armada con: eventualidades + tríos + equipos de empaque +
+        // las secciones (funciones) en el orden de la asistencia. Se van las máquinas
+        // viejas que no son nada de eso (cintas, líneas manuales, etc.).
+        const actuales = (await q(`select lm.maquina_id, m.nombre_corto, lm.detiene_linea
+                                     from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
+                                    where lm.linea_id = $1 order by lm.posicion, lm.rama`, [id])).rows;
+        const empaque = new Set((await q('select id from maquinas where funciones_asistencia is not null')).rows.map((r) => r.id));
+        const ev = actuales.filter((x) => /^EVENTUALIDAD/i.test(x.nombre_corto));
+        const trios = actuales.filter((x) => /^TRIO\b/i.test(x.nombre_corto));
+        const emp = actuales.filter((x) => empaque.has(x.maquina_id));
+        const candidatos = [...ev, ...trios, ...emp,
+          ...seccionIds.map((mid) => ({ maquina_id: mid, detiene_linea: false }))];
+        const vistos = new Set();
+        const finales = candidatos.filter((x) => (vistos.has(x.maquina_id) ? false : (vistos.add(x.maquina_id), true)));
+        const idsFinal = finales.map((x) => x.maquina_id);
+        await q('delete from linea_maquinas where linea_id = $1', [id]);
+        await q(`delete from linea_conexiones where linea_id = $1
+                  and (not (desde_maquina_id = any($2::int[])) or not (hasta_maquina_id = any($2::int[])))`,
+          [id, idsFinal]);
+        for (let i = 0; i < finales.length; i += 1) {
+          await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
+                   values ($1, $2, $3, 1, $4, $5)`,
+            [id, finales[i].maquina_id, i + 1, !!finales[i].detiene_linea, i === finales.length - 1]);
         }
       }
       hechas.push({ linea_id: id, personas });
