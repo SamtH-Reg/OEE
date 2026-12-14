@@ -348,24 +348,27 @@ function diaLocal() {
 // Personas de la asistencia que tienen especie: son las áreas de producción, las que
 // se afectan cuando hay una detención general (corte de luz, desabastecimiento).
 async function personasConEspecie(fecha) {
-  if (!ASIS_URL || !ASIS_KEY) return { personas: 0, areas: [] };
+  if (!ASIS_URL || !ASIS_KEY) return { personas: 0, areas: [], especies: {} };
   const cab = { apikey: ASIS_KEY, authorization: `Bearer ${ASIS_KEY}`, 'content-type': 'application/json' };
   try {
     const r = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_especie`,
       { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
-    if (!r.ok) return { personas: 0, areas: [] };
+    if (!r.ok) return { personas: 0, areas: [], especies: {} };
     const filas = await r.json();
     const porArea = new Map();
+    const especies = {};
     for (const f of filas) {
       if (!f.especie) continue;
       const k = String(f.linea || '').trim().toUpperCase();
       porArea.set(k, Math.max(porArea.get(k) || 0, Number(f.personas) || 0));
+      especies[k] = f.especie;
     }
     return {
       personas: [...porArea.values()].reduce((a, b) => a + b, 0),
-      areas: [...porArea.keys()]
+      areas: [...porArea.keys()],
+      especies
     };
-  } catch { return { personas: 0, areas: [] }; }
+  } catch { return { personas: 0, areas: [], especies: {} }; }
 }
 
 app.get('/api/asistencia', async (req, reply) => {
@@ -424,10 +427,15 @@ app.get('/api/asistencia', async (req, reply) => {
       }).filter((e) => e.personas > 0);
     } catch { equipos = []; }
 
-    return {
-      fecha, hoy, ultima, exacto, inicio, equipos,
-      lineas: [...porLinea.values()].sort((a, b) => a.linea.localeCompare(b.linea))
-    };
+    // la especie marca las áreas de producción: las líneas sin especie (servicios,
+    // materia prima, subproducto) quedan fuera del armado
+    let especies = {};
+    try { especies = (await personasConEspecie(fecha)).especies || {}; } catch { especies = {}; }
+    const lineas = [...porLinea.values()]
+      .map((l) => ({ ...l, especie: especies[l.linea] || null }))
+      .sort((a, b) => a.linea.localeCompare(b.linea));
+
+    return { fecha, hoy, ultima, exacto, inicio, equipos, lineas };
   } catch (e) {
     return reply.code(502).send({ error: 'no pude leer la asistencia: ' + e.message });
   }

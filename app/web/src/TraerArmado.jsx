@@ -71,7 +71,6 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
   const [filas, setFilas] = useState([]);        // cruce con las líneas del tablero
   const [error, setError] = useState(null);
   const [guardando, setGuardando] = useState(false);
-  const [secciones, setSecciones] = useState(false);  // funciones como equipos (secciones) en la línea
   const [pegar, setPegar] = useState(false);     // respaldo: pegar a mano
   const [texto, setTexto] = useState('');
   const [aviso, setAviso] = useState(null);
@@ -117,8 +116,13 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
         else d = atrasado;
       }
       setDatos(d);
+      // las líneas sin especie son servicios (MPRIMA, SERVICIOS, SUBPRODUCTO): no entran
+      const cruzadas = cruzar(d.lineas);
+      // fuera los servicios (servicios, materia prima, subproducto): no son producción
+      const SERVICIOS = new Set(['MPRIMA', 'SERVICIOS', 'SUBPRODUCTO']);
+      const deLineas = cruzadas.filter(f => f.enSistema && !SERVICIOS.has(f.clave));
       // las máquinas de empaque vienen mapeadas a funciones de la asistencia
-      setFilas([...cruzar(d.lineas), ...(d.equipos || []).map(e => ({
+      setFilas([...deLineas, ...(d.equipos || []).map(e => ({
         equipo: true,
         clave: 'EQ',
         nombre: e.nombre,
@@ -159,7 +163,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
       await api.cargarArmado(
         lineasOk.map(f => ({ linea_id: f.linea_id, personas: f.personas, funciones: f.funciones })),
         maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas })),
-        secciones
+        true          // las funciones quedan como equipos (secciones) de la línea
       );
       await onCargar(lineasOk.map(f => f.linea_id), datos?.inicio || null);
     } catch (e) {
@@ -181,7 +185,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
         <div className="armado-head">
           <div>
             <h3>Armado del día desde la asistencia</h3>
-            <p>Se lee sola: personas y funciones de cada línea. Revisá las coincidencias y confirmá.</p>
+            <p>Se lee sola de la asistencia. Revisá las líneas y confirmá.</p>
           </div>
           <button className="x" onClick={onClose}>✕</button>
         </div>
@@ -207,10 +211,10 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
               <table className="an-tabla compacta">
                 <thead>
                   <tr>
-                    <th>Línea en la asistencia</th>
+                    <th>Línea</th>
                     <th>Línea del tablero</th>
                     <th>Personas</th>
-                    <th>Funciones</th>
+                    <th>Secciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -219,9 +223,9 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
                       <td><b>{f.equipo ? 'EQ' : f.clave}</b></td>
                       <td>{f.enSistema ? f.nombre : <em>no existe en el tablero</em>}</td>
                       <td>{f.personas}</td>
-                      <td>
+                      <td title={(f.funciones || []).map(x => `${x.nombre} ${x.personas}`).join(' · ')}>
                         {(f.funciones || []).length
-                          ? f.funciones.map(x => `${x.nombre} ${x.personas}`).join(' · ')
+                          ? `${f.funciones.length} ${f.funciones.length === 1 ? 'sección' : 'secciones'}`
                           : <span className="dim">—</span>}
                       </td>
                     </tr>
@@ -236,16 +240,9 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
               </div>
             )}
 
-            {fuera.length > 0 && (
-              <div className="armado-nota">
-                Quedan fuera {fuera.map(f => f.clave).join(', ')}: no hay línea con ese nombre en el tablero.
-              </div>
-            )}
-
-            <label className="armado-check" title="Crea en cada línea un equipo por función (FILETEO, RECORTE…) con su gente, para cortar horas por sección">
-              <input type="checkbox" checked={secciones} onChange={e => setSecciones(e.target.checked)} />
-              Agregar las funciones como equipos (secciones) en la línea
-            </label>
+            <div className="armado-nota">
+              Las funciones se cargan como secciones de cada línea (FILETEO, RECORTE…), con su gente.
+            </div>
 
             <div className="armado-acciones">
               <button className="armado-archivo" onClick={() => setPegar(v => !v)}>Pegar a mano</button>
