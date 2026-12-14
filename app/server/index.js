@@ -427,6 +427,29 @@ app.get('/api/asistencia', async (req, reply) => {
       }).filter((e) => e.personas > 0);
     } catch { equipos = []; }
 
+    // Horas de inicio de los tramos de proceso del día: la asistencia marca un
+    // proceso_inicio por tramo (cambio de proceso a media jornada). Se toman los
+    // tramos con gente significativa (>= 10 % del día) y se abren como cortes.
+    let inicios = [];
+    try {
+      const ri = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_inicios`,
+        { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
+      if (ri.ok) {
+        const fi = await ri.json();
+        const totalIni = fi.reduce((a, f) => a + (Number(f.personas) || 0), 0);
+        const umbral = Math.max(10, Math.round(totalIni * 0.1));
+        inicios = fi.filter((f) => (Number(f.personas) || 0) >= umbral).map((f) => {
+          const h = String(f.hora || '');
+          return {
+            hora: h.slice(11, 16),
+            iso: `${h.slice(0, 10)}T${h.slice(11, 16)}:00-03:00`,
+            personas: Number(f.personas) || 0,
+            lineas: String(f.lineas || '').split(',').filter(Boolean)
+          };
+        });
+      }
+    } catch { inicios = []; }
+
     // la especie marca las áreas de producción: las líneas sin especie (servicios,
     // materia prima, subproducto) quedan fuera del armado
     let especies = {};
@@ -435,7 +458,7 @@ app.get('/api/asistencia', async (req, reply) => {
       .map((l) => ({ ...l, especie: especies[l.linea] || null }))
       .sort((a, b) => a.linea.localeCompare(b.linea));
 
-    return { fecha, hoy, ultima, exacto, inicio, equipos, lineas };
+    return { fecha, hoy, ultima, exacto, inicio, inicios, equipos, lineas };
   } catch (e) {
     return reply.code(502).send({ error: 'no pude leer la asistencia: ' + e.message });
   }
@@ -537,7 +560,38 @@ app.put('/api/lineas/armado', async (req, reply) => {
       const r = await q('update maquinas set personas_afectadas = $2 where id = $1 returning id', [mid, personas]);
       if (r.rowCount) hechas.push({ maquina_id: mid, personas });
     }
-    return { ok: true, lineas: hechas };
+    // Cortes del proceso: el primero arranca en la primera hora de la asistencia y
+    // cada tramo nuevo (cambio de proceso) abre otro corte; los anteriores se cierran.
+    const inicios = (Array.isArray(req.body?.inicios) ? req.body.inicios : [])
+      .map((x) => new Date(x)).filter((d) => !Number.isNaN(d.getTime()))
+      .map((d) => d.toISOString()).sort();
+    let cortes = 0;
+    if (inicios.length) {
+      const t = await q('select id from turnos where id = fn_turno_para(now())');
+      const turnoId = t.rows[0]?.id;
+      const ultimo = turnoId ? (await q(`select * from turno_procesos where turno_id = $1
+                                          order by (hasta is null) desc, desde desc limit 1`, [turnoId])).rows[0] : null;
+      if (ultimo) {
+        await q('update turno_procesos set desde = $2 where id = $1', [ultimo.id, inicios[0]]);
+        for (const ini of inicios.slice(1)) {
+          const ya = await q('select id from turno_procesos where turno_id = $1 and desde = $2', [turnoId, ini]);
+          if (ya.rowCount) continue;
+          // primero se cierra el corte abierto (sólo puede haber uno abierto)
+          await q(`update turno_procesos set hasta = $2
+                    where turno_id = $1 and (hasta is null or hasta > $2) and desde < $2`, [turnoId, ini]);
+          await q(`insert into turno_procesos (turno_id, receta_id, desde, hasta, lineas, usuario)
+                   values ($1, $2, $3, null, $4, 'asistencia')`,
+            [turnoId, ultimo.receta_id, ini, JSON.stringify(ultimo.lineas || [])]);
+        }
+        // cada corte termina donde empieza el siguiente; el último queda abierto
+        await q(`update turno_procesos c
+                    set hasta = (select min(x.desde) from turno_procesos x
+                                  where x.turno_id = c.turno_id and x.desde > c.desde)
+                  where c.turno_id = $1`, [turnoId]);
+        cortes = inicios.length;
+      }
+    }
+    return { ok: true, lineas: hechas, cortes };
   } catch (e) {
     return reply.code(400).send({ error: e.message });
   }

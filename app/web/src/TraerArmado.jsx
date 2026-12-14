@@ -163,7 +163,8 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
       await api.cargarArmado(
         lineasOk.map(f => ({ linea_id: f.linea_id, personas: f.personas, funciones: f.funciones })),
         maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas })),
-        true          // las funciones quedan como equipos (secciones) de la línea
+        true,         // las funciones quedan como equipos (secciones) de la línea
+        (datos?.inicios || []).map(i => i.iso)
       );
       await onCargar(lineasOk.map(f => f.linea_id), datos?.inicio || null);
     } catch (e) {
@@ -203,6 +204,9 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
               {datos.ultima && datos.fecha && datos.ultima !== datos.fecha &&
                 <span className="dim">última disponible {datos.ultima}</span>}
               {datos.inicio && <span className="dim">el proceso empieza {hora(datos.inicio)}</span>}
+              {datos.inicios && datos.inicios.length > 1 && (
+                <span className="dim">· tramos {datos.inicios.map(i => i.hora).join(' · ')}</span>
+              )}
               {datos.exacto === false &&
                 <span className="dim">el total suma puestos: quien hace dos se cuenta dos veces</span>}
             </div>
