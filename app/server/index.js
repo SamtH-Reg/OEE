@@ -387,6 +387,33 @@ async function finAsistencia(fecha) {
   } catch { return null; }
 }
 
+// id de especie (la crea si la asistencia trae una que no está) y de producto (sólo busca).
+async function idEspecieCat(nombre) {
+  if (!nombre) return null;
+  const original = String(nombre).trim();
+  const busca = original.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const r = await q(`select id from especies
+                      where upper(normalize(nombre, NFD)) like '%' || $1 || '%'
+                         or upper(normalize(codigo, NFD)) = $1 limit 1`, [busca]);
+  if (r.rowCount) return r.rows[0].id;
+  const codigo = busca.replace(/[^A-Z0-9]+/g, '-').slice(0, 24) || 'ESPECIE';
+  const nueva = await q(`insert into especies (codigo, nombre, activa)
+                         values ($1, $2, true)
+                         on conflict (codigo) do update set nombre = excluded.nombre
+                         returning id`,
+    [codigo, original.charAt(0).toUpperCase() + original.slice(1).toLowerCase()]);
+  return nueva.rows[0]?.id || null;
+}
+async function idProductoCat(nombre) {
+  if (!nombre) return null;
+  const busca = String(nombre).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const r = await q(`select id from productos
+                      where upper(normalize(nombre, NFD)) = $1
+                         or upper(normalize(codigo, NFD)) = $1
+                         or upper(normalize(nombre, NFD)) like $1 || '%' limit 1`, [busca]);
+  return r.rows[0]?.id || null;
+}
+
 app.get('/api/asistencia', async (req, reply) => {
   if (!ASIS_URL || !ASIS_KEY) {
     return reply.code(503).send({ error: 'la asistencia no está configurada (UCO_SUPABASE_URL / UCO_SUPABASE_ANON_KEY)' });
@@ -473,8 +500,47 @@ app.get('/api/asistencia', async (req, reply) => {
     // materia prima, subproducto) quedan fuera del armado
     let especies = {};
     try { especies = (await personasConEspecie(fecha)).especies || {}; } catch { especies = {}; }
+    // detalle por línea del ÚLTIMO tramo: función + especie + producto + personas
+    let detallePorLinea = {};
+    try {
+      const rd = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_armado_detalle`,
+        { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
+      if (rd.ok) {
+        const fd = await rd.json();
+        // por línea: el último tramo con gente significativa (>= 10 % de la línea);
+        // los arranques chicos de unas pocas personas no definen las secciones
+        const porLineaTramo = new Map();
+        for (const x of fd) {
+          const k = String(x.linea || '').trim().toUpperCase();
+          const t = String(x.tramo);
+          if (!porLineaTramo.has(k)) porLineaTramo.set(k, new Map());
+          const m = porLineaTramo.get(k);
+          m.set(t, (m.get(t) || 0) + (Number(x.personas) || 0));
+        }
+        const ultimo = {};
+        for (const [k, m] of porLineaTramo) {
+          // el tramo principal manda: el último que tenga al menos la mitad de la gente
+          // del tramo más grande (los arranques chicos de 2–8 personas no cuentan)
+          const maxTramo = Math.max(...m.values());
+          const umbral = Math.max(1, Math.ceil(maxTramo * 0.5));
+          const validos = [...m.entries()].filter(([, p]) => p >= umbral).map(([t]) => t).sort();
+          ultimo[k] = validos[validos.length - 1] || [...m.keys()].sort().pop();
+        }
+        for (const x of fd) {
+          const k = String(x.linea || '').trim().toUpperCase();
+          if (String(x.tramo) !== String(ultimo[k])) continue;
+          (detallePorLinea[k] = detallePorLinea[k] || []).push({
+            nombre: String(x.funcion || '').trim().toUpperCase() || 'SIN FUNCIÓN',
+            personas: Number(x.personas) || 0,
+            especie: x.especie || null,
+            producto: x.producto || null
+          });
+        }
+      }
+    } catch { detallePorLinea = {}; }
+
     const lineas = [...porLinea.values()]
-      .map((l) => ({ ...l, especie: especies[l.linea] || null }))
+      .map((l) => ({ ...l, especie: especies[l.linea] || null, detalle: detallePorLinea[l.linea] || null }))
       .sort((a, b) => a.linea.localeCompare(b.linea));
     // especie del día: la de la línea con más gente (para marcarla en las líneas armadas)
     const especie = lineas
@@ -541,45 +607,59 @@ app.put('/api/lineas/armado', async (req, reply) => {
             [id, limpias.map(x => x.nombre), limpias.map(x => x.personas), limpias.map(x => x.orden)]);
         }
       }
-      // Secciones: cada función del armado como un equipo de la línea, con su gente.
-      // Sirve para cortar horas por sección en los días de proceso manual.
-      if (req.body?.secciones === true && Array.isArray(f?.funciones)) {
+      // Secciones: equipos manuales con las funciones de la asistencia. Cada equipo
+      // queda identificado por línea + función + especie + producto y lleva su gente.
+      const lista = (Array.isArray(f?.detalle) && f.detalle.length
+        ? f.detalle
+        : (Array.isArray(f?.funciones) ? f.funciones : []))
+        .map((x) => ({
+          nombre: String(x?.nombre || '').trim().toUpperCase(),
+          personas: Math.max(0, Math.min(999, Math.round(Number(x?.personas) || 0))),
+          especie: x?.especie ? String(x.especie).trim() : null,
+          producto: x?.producto ? String(x.producto).trim() : null
+        })).filter((x) => x.nombre);
+
+      if (req.body?.secciones === true && lista.length) {
         const primera = (await q(`select m.area_id from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
                                    where lm.linea_id = $1 order by lm.posicion, lm.rama limit 1`, [id])).rows[0];
         const area = primera?.area_id;
         const nomLinea = (await q('select nombre from lineas where id = $1', [id])).rows[0]?.nombre || `Línea ${id}`;
+        const veces = new Map();
+        for (const x of lista) veces.set(x.nombre, (veces.get(x.nombre) || 0) + 1);
         const seccionIds = [];
-        for (const fn of f.funciones) {
-          const nombre = String(fn?.nombre || '').trim();
-          const gente = Math.max(0, Math.round(Number(fn?.personas) || 0));
-          if (!nombre) continue;
-          const ex = await q(`select m.id from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
-                               where lm.linea_id = $1 and upper(m.nombre_corto) = upper($2) limit 1`, [id, nombre]);
+        for (const fn of lista) {
+          const repetida = veces.get(fn.nombre) > 1;
+          const nomCorto = (repetida && fn.producto ? `${fn.nombre} · ${fn.producto}` : fn.nombre).slice(0, 40);
+          const sufijo = (fn.especie ? `-${slug(fn.especie)}` : '') + (fn.producto ? `-${slug(fn.producto)}` : '');
+          const cod = (`SEC-${id}-${slug(fn.nombre)}${sufijo}`).slice(0, 40);
+          const nombreLargo = `${fn.nombre} · ${nomLinea} · ${fn.especie || 'sin especie'} · ${fn.producto || 'sin producto'}`.slice(0, 120);
+          const espId = fn.especie ? await idEspecieCat(fn.especie) : null;
+          const prodId = await idProductoCat(fn.producto);
+          const ex = await q('select id from maquinas where codigo = $1 limit 1', [cod]);
+          let mid;
           if (ex.rowCount) {
-            await q('update maquinas set personas_afectadas = $2 where id = $1', [ex.rows[0].id, gente]);
-            seccionIds.push(ex.rows[0].id);
-            continue;
+            mid = ex.rows[0].id;
+            await q(`update maquinas set nombre = $2, nombre_corto = $3, personas_afectadas = $4,
+                                              especie_id = $5, producto_id = $6
+                      where id = $1`, [mid, nombreLargo, nomCorto, fn.personas, espId, prodId]);
+          } else {
+            const ins = await q(`insert into maquinas
+                (area_id, codigo, nombre, nombre_corto, criticidad, activa, personas_afectadas, especie_id, producto_id)
+                values ($1, $2, $3, $4, 2, true, $5, $6, $7) returning id`,
+              [area, cod, nombreLargo, nomCorto, fn.personas, espId, prodId]);
+            mid = ins.rows[0].id;
           }
-          // el nombre largo lleva la línea para no chocar con otra sección del mismo
-          // nombre en el área (la tarjeta muestra el nombre corto: FILETEO, RECORTE…)
-          const cod = `SEC-${id}-${nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-            .toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 14)}`;
-          const ins = await q(`insert into maquinas (area_id, codigo, nombre, nombre_corto, criticidad, activa, personas_afectadas)
-                               values ($1, $2, $3, $4, 2, true, $5)
-                               on conflict (area_id, nombre) do update
-                                 set personas_afectadas = excluded.personas_afectadas,
-                                     nombre_corto = excluded.nombre_corto
-                               returning id`,
-            [area, cod, `${nombre} · ${nomLinea}`.slice(0, 90), nombre.slice(0, 40), gente]);
-          const pos = (await q('select coalesce(max(posicion), 0) + 1 as p from linea_maquinas where linea_id = $1', [id])).rows[0].p;
-          await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
-                   values ($1, $2, $3, 1, false, false) on conflict do nothing`, [id, ins.rows[0].id, Number(pos)]);
-          seccionIds.push(ins.rows[0].id);
+          const yaEn = await q('select 1 from linea_maquinas where linea_id = $1 and maquina_id = $2', [id, mid]);
+          if (!yaEn.rowCount) {
+            const pos = (await q('select coalesce(max(posicion), 0) + 1 as p from linea_maquinas where linea_id = $1', [id])).rows[0].p;
+            await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
+                     values ($1, $2, $3, 1, false, false) on conflict do nothing`, [id, mid, Number(pos)]);
+          }
+          seccionIds.push(mid);
         }
 
         // La línea queda armada con: eventualidades + tríos + equipos de empaque +
-        // las secciones (funciones) en el orden de la asistencia. Se van las máquinas
-        // viejas que no son nada de eso (cintas, líneas manuales, etc.).
+        // las secciones (funciones) en el orden de la asistencia.
         const actuales = (await q(`select lm.maquina_id, m.nombre_corto, lm.detiene_linea
                                      from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
                                     where lm.linea_id = $1 order by lm.posicion, lm.rama`, [id])).rows;

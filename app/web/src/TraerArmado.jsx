@@ -161,7 +161,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     setError(null);
     try {
       await api.cargarArmado(
-        lineasOk.map(f => ({ linea_id: f.linea_id, personas: f.personas, funciones: f.funciones })),
+        lineasOk.map(f => ({ linea_id: f.linea_id, personas: f.personas, funciones: f.funciones, detalle: f.detalle || null })),
         maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas })),
         true,         // las funciones quedan como equipos (secciones) de la línea
         // cada tramo lleva SUS líneas (las que la asistencia marca a esa hora)
