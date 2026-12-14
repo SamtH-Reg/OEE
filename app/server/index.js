@@ -489,8 +489,10 @@ app.put('/api/lineas/armado', async (req, reply) => {
       // Secciones: cada función del armado como un equipo de la línea, con su gente.
       // Sirve para cortar horas por sección en los días de proceso manual.
       if (req.body?.secciones === true && Array.isArray(f?.funciones)) {
-        const area = (await q(`select m.area_id from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
-                                where lm.linea_id = $1 order by lm.posicion, lm.rama limit 1`, [id])).rows[0]?.area_id;
+        const primera = (await q(`select m.area_id from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
+                                   where lm.linea_id = $1 order by lm.posicion, lm.rama limit 1`, [id])).rows[0];
+        const area = primera?.area_id;
+        const nomLinea = (await q('select nombre from lineas where id = $1', [id])).rows[0]?.nombre || `Línea ${id}`;
         for (const fn of f.funciones) {
           const nombre = String(fn?.nombre || '').trim();
           const gente = Math.max(0, Math.round(Number(fn?.personas) || 0));
@@ -501,13 +503,17 @@ app.put('/api/lineas/armado', async (req, reply) => {
             await q('update maquinas set personas_afectadas = $2 where id = $1', [ex.rows[0].id, gente]);
             continue;
           }
+          // el nombre largo lleva la línea para no chocar con otra sección del mismo
+          // nombre en el área (la tarjeta muestra el nombre corto: FILETEO, RECORTE…)
           const cod = `SEC-${id}-${nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
             .toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 14)}`;
           const ins = await q(`insert into maquinas (area_id, codigo, nombre, nombre_corto, criticidad, activa, personas_afectadas)
                                values ($1, $2, $3, $4, 2, true, $5)
-                               on conflict (codigo) do update set personas_afectadas = excluded.personas_afectadas
+                               on conflict (area_id, nombre) do update
+                                 set personas_afectadas = excluded.personas_afectadas,
+                                     nombre_corto = excluded.nombre_corto
                                returning id`,
-            [area, cod, nombre, nombre.slice(0, 40), gente]);
+            [area, cod, `${nombre} · ${nomLinea}`.slice(0, 90), nombre.slice(0, 40), gente]);
           const pos = (await q('select coalesce(max(posicion), 0) + 1 as p from linea_maquinas where linea_id = $1', [id])).rows[0].p;
           await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
                    values ($1, $2, $3, 1, false, false) on conflict do nothing`, [id, ins.rows[0].id, Number(pos)]);
