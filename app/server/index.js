@@ -536,6 +536,40 @@ app.get('/api/asistencia', async (req, reply) => {
             producto: x.producto || null
           });
         }
+
+        // Qué funciones corresponden al producto según el catálogo de producción de
+        // UCO: p. ej. FILETE no tiene DESPARASITADO ni DESCABEZADO (eso es de HG),
+        // aunque la asistencia arrastre la función de la mañana.
+        const cacheValidas = new Map();
+        const validasDe = async (producto) => {
+          if (!producto) return null;
+          const k = String(producto).toUpperCase();
+          if (!cacheValidas.has(k)) {
+            let set = null;
+            try {
+              const rf = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_funciones_producto`,
+                { method: 'POST', headers: cab, body: JSON.stringify({ p_producto: producto }) });
+              if (rf.ok) {
+                const fj = await rf.json();
+                if (Array.isArray(fj) && fj.length) {
+                  set = new Set(fj.map((y) => String(y.funcion || '').trim().toUpperCase()));
+                }
+              }
+            } catch { /* sin catálogo se dejan todas */ }
+            cacheValidas.set(k, set);
+          }
+          return cacheValidas.get(k);
+        };
+        for (const k of Object.keys(detallePorLinea)) {
+          const filasL = detallePorLinea[k];
+          const salida = [];
+          for (const f of filasL) {
+            // cada función se valida contra el catálogo de SU producto
+            const validas = f.producto ? await validasDe(f.producto) : null;
+            if (!validas || validas.has(f.nombre)) salida.push(f);
+          }
+          detallePorLinea[k] = salida;
+        }
       }
     } catch { detallePorLinea = {}; }
 
