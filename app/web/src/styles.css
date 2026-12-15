@@ -1239,16 +1239,37 @@ header{
 /* cortes de proceso del turno (monitor) */
 .mon-cortes{grid-column:1 / -1}
 .mon-corte{
-  display:grid;grid-template-columns:150px minmax(0,1fr) 130px 130px;align-items:center;gap:14px;
-  padding:10px 4px;border-top:1px solid var(--line);font-size:13px;
+  display:flex;flex-direction:column;gap:6px;
+  padding:12px 12px;margin-top:10px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel2);font-size:13px;
 }
-.mon-corte:first-of-type{margin-top:10px}
-.mon-corte .mc-horas{font-weight:600;color:var(--ink);white-space:nowrap}
-.mon-corte .mc-lineas{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mon-corte .mc-min{text-align:right;color:var(--ink);font-weight:600}
+.mon-corte.terminado{opacity:.78;background:#F7F8FA}
+.mon-corte.abierto{border-color:#BFD7EC;background:#EEF5FC}
+.mon-corte .mc-top{display:grid;grid-template-columns:150px minmax(0,1fr) 130px;gap:12px;align-items:center}
+.mon-corte .mc-horas{font-weight:700;color:var(--ink);white-space:nowrap}
+.mon-corte .mc-min{color:var(--ink);font-weight:600}
 .mon-corte .mc-perd{text-align:right;color:var(--muted)}
-.mon-corte.abierto .mc-horas{color:var(--accent)}
-.mon-corte.abierto .mc-min{color:var(--accent)}
+.mon-corte.abierto .mc-horas,.mon-corte.abierto .mc-min{color:#1B4B72}
+.mon-corte.terminado .mc-min{color:var(--muted);font-weight:500}
+.mon-corte .mc-lineas{display:flex;flex-wrap:wrap;gap:6px}
+.mon-corte .mc-linea{
+  display:inline-flex;align-items:baseline;gap:6px;padding:3px 9px;border-radius:999px;
+  background:#fff;border:1px solid var(--line);font-size:12px;color:var(--ink);
+}
+.mon-corte .mc-linea b{font-weight:600}
+.mon-corte .mc-linea em{font-style:normal;color:var(--muted);font-size:11.5px}
+.mon-corte.terminado .mc-linea{background:transparent}
+
+/* tarjeta del corte actual en el panel del turno (editar horas / detenciones) */
+.proc-corte{
+  display:flex;flex-direction:column;gap:2px;align-items:flex-start;width:100%;margin-top:10px;
+  padding:10px 14px;border-radius:12px;border:1px solid #BFD7EC;background:#EEF5FC;
+  color:#1B4B72;font-family:inherit;text-align:left;cursor:pointer;
+}
+.proc-corte:hover{background:#E3EEF9}
+.proc-corte .pc-h{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
+.proc-corte b{font-size:15px}
+.proc-corte small{font-size:12px;color:#3D5A73}
 
 /* aviso al activar una línea que reemplaza a otra en funcionamiento */
 .confirma-capa{

@@ -2025,6 +2025,20 @@ export default function App({ usuario, onSalir }) {
               </div>
             )}
 
+            {(() => {
+              const cortes = monitor?.cortes || [];
+              const corte = cortes.find(c => !c.hasta) || cortes[0];
+              if (!corte) return null;
+              return (
+                <button className="proc-corte" onClick={() => abrirAjusteHoras()}
+                        title="Editar las horas del corte o agregar una detención">
+                  <span className="pc-h">Corte del proceso</span>
+                  <b>{hhmm(corte.desde)} – {corte.hasta ? hhmm(corte.hasta) : 'ahora'}</b>
+                  <small>{fmtMin(corte.minutos)} · {corte.hasta ? 'terminado' : 'en curso'} · tocar para editar</small>
+                </button>
+              );
+            })()}
+
             {puedeSupervisar && cambiosPendientes && (
               <button className="btn-guardar-proc ancho" onClick={guardarProcesoTurno}
                       disabled={!lineasSel.length || turnoCerrado}>
@@ -2260,19 +2274,31 @@ export default function App({ usuario, onSalir }) {
                 <div className="mon-card mon-cortes">
                   <span>Cortes del proceso</span>
                   {monitor.cortes.map(c => (
-                    <div className={`mon-corte ${c.hasta ? '' : 'abierto'}`} key={c.id}>
-                      <span className="mc-horas">
-                        {hhmm(c.desde)} – {c.hasta ? hhmm(c.hasta) : 'ahora'}
-                      </span>
-                      <span className="mc-lineas">
-                        {(c.lineas || []).map(l => l.nombre).join('  +  ') || 'sin proceso'}
-                      </span>
-                      <span className="mc-min">
-                        {fmtMin(c.minutos)}{c.hasta ? ' · terminado' : ' · en curso'}
-                      </span>
-                      <span className="mc-perd">
-                        {c.perdidos > 0 ? `${fmtMin(c.perdidos)} perdidos` : 'sin paradas'}
-                      </span>
+                    <div className={`mon-corte ${c.hasta ? 'terminado' : 'abierto'}`} key={c.id}>
+                      <div className="mc-top">
+                        <span className="mc-horas">
+                          {hhmm(c.desde)} – {c.hasta ? hhmm(c.hasta) : 'ahora'}
+                        </span>
+                        <span className="mc-min">
+                          {fmtMin(c.minutos)} · {c.hasta ? 'terminado' : 'en curso'}
+                        </span>
+                        <span className="mc-perd">
+                          {c.perdidos > 0 ? `${fmtMin(c.perdidos)} perdidos` : 'sin paradas'}
+                        </span>
+                      </div>
+                      <div className="mc-lineas">
+                        {(c.lineas || []).map(l => {
+                          const lt = lineas.find(x => x.linea_id === l.linea_id) || {};
+                          const esp = [lt.especie, lt.producto].filter(Boolean).join(' · ');
+                          return (
+                            <span className="mc-linea" key={String(l.linea_id)}>
+                              <b>{l.nombre}</b>
+                              {esp && <em>{esp}</em>}
+                            </span>
+                          );
+                        })}
+                        {!(c.lineas || []).length && <span className="mc-linea dim">sin proceso</span>}
+                      </div>
                     </div>
                   ))}
                 </div>
