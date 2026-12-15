@@ -775,10 +775,13 @@ export default function App({ usuario, onSalir }) {
     });
   }
 
-  function abrirAjusteHoras(corte) {
+  function abrirAjusteHoras(corte, lineaClic) {
     if (corte) {
-      // proceso terminado: equipos de TODAS sus líneas, con horas del corte
-      const ids = (corte.lineas || []).map(x => x.linea_id);
+      // proceso terminado: equipos de la línea que se está mirando (o de la que se
+      // tocó en la lista); si no hay línea en pantalla, los de todas las del corte
+      const ids = lineaClic
+        ? [lineaClic]
+        : (lineaActual ? [lineaActual.linea_id] : (corte.lineas || []).map(x => x.linea_id));
       const equipos = trama
         .filter(t => ids.includes(t.linea_id))
         .sort((a, b) => a.linea_id - b.linea_id || a.posicion - b.posicion)
@@ -797,6 +800,7 @@ export default function App({ usuario, onSalir }) {
         desde: aInput(new Date(corte.desde)),
         hasta: aInput(new Date(corte.hasta)),
         linea_id: ids[0] ?? null,
+        linea_nombre: (lineas.find(x => x.linea_id === ids[0]) || {}).nombre || null,
         equipos
       });
       return;
@@ -2104,7 +2108,7 @@ export default function App({ usuario, onSalir }) {
                       const esp = [lt.especie, lt.producto].filter(Boolean).join(' ');
                       return (
                         <button key={String(l.linea_id)} className="line-item compacto terminado"
-                                onClick={() => abrirAjusteHoras(c)}
+                                onClick={() => abrirAjusteHoras(c, l.linea_id)}
                                 title="Ajustar horas o agregar una detención de este proceso">
                           <span className="lname">
                             <b>{l.nombre}</b>
@@ -2468,7 +2472,7 @@ export default function App({ usuario, onSalir }) {
             {ajustar.corte && (
               <p className="aj-corte">
                 Proceso {hhmm(ajustar.corte.desde)}–{hhmm(ajustar.corte.hasta)}
-                {(ajustar.corte.lineas || []).length ? ` · ${ajustar.corte.lineas.map(l => l.nombre).join(' + ')}` : ''}
+                {ajustar.linea_nombre ? ` · ${ajustar.linea_nombre}` : ''}
               </p>
             )}
             <p>
