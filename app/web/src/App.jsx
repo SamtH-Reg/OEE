@@ -2092,18 +2092,27 @@ export default function App({ usuario, onSalir }) {
               <>
                 <div className="side-h">Procesos terminados</div>
                 {terminados.map(c => (
-                  <button key={c.id} className="proc-corte terminado" onClick={() => abrirAjusteHoras(c)}
-                          title="Editar las horas de un equipo de este proceso o agregar una detención">
-                    <b>{hhmm(c.desde)} – {hhmm(c.hasta)}</b>
-                    <small>{fmtMin(c.minutos)} · terminado · tocar para editar</small>
-                    <span className="pc-lineas">
-                      {(c.lineas || []).map(l => {
-                        const lt = lineas.find(x => x.linea_id === l.linea_id) || {};
-                        const esp = [lt.especie, lt.producto].filter(Boolean).join(' · ');
-                        return <i key={String(l.linea_id)}>{l.nombre}{esp ? ` — ${esp}` : ''}</i>;
-                      })}
-                    </span>
-                  </button>
+                  <div key={c.id} className="proc-terminado">
+                    <button className="proc-corte terminado" onClick={() => abrirAjusteHoras(c)}
+                            title="Editar las horas de un equipo de este proceso o agregar una detención">
+                      <b>{hhmm(c.desde)} – {hhmm(c.hasta)}</b>
+                      <small>{fmtMin(c.minutos)} · terminado · tocar para editar</small>
+                    </button>
+                    {(c.lineas || []).map(l => {
+                      const lt = lineas.find(x => x.linea_id === l.linea_id) || {};
+                      const esp = [lt.especie, lt.producto].filter(Boolean).join(' ');
+                      return (
+                        <button key={String(l.linea_id)} className="line-item compacto terminado"
+                                onClick={() => abrirAjusteHoras(c)}
+                                title="Ajustar horas o agregar una detención de este proceso">
+                          <span className="lname">
+                            <b>{l.nombre}</b>
+                            <small>{l.maquinas} máquinas{esp ? ` · ${esp}` : ''}</small>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 ))}
               </>
             );
