@@ -775,7 +775,32 @@ export default function App({ usuario, onSalir }) {
     });
   }
 
-  function abrirAjusteHoras() {
+  function abrirAjusteHoras(corte) {
+    if (corte) {
+      // proceso terminado: equipos de TODAS sus líneas, con horas del corte
+      const ids = (corte.lineas || []).map(x => x.linea_id);
+      const equipos = trama
+        .filter(t => ids.includes(t.linea_id))
+        .sort((a, b) => a.linea_id - b.linea_id || a.posicion - b.posicion)
+        .map(t => {
+          const m = maqs.find(x => x.id === t.maquina_id);
+          if (!m) return null;
+          const l = lineas.find(x => x.linea_id === t.linea_id);
+          return { ...m, linea: l?.nombre || '', posicion: t.posicion, rama: t.rama || 1, detiene_linea: t.detiene_linea };
+        })
+        .filter(Boolean);
+      setAjustar({
+        modo: 'equipo',
+        corte,
+        causa: (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion))?.id || '',
+        equipo_id: equipos[0]?.id || null,
+        desde: aInput(new Date(corte.desde)),
+        hasta: aInput(new Date(corte.hasta)),
+        linea_id: ids[0] ?? null,
+        equipos
+      });
+      return;
+    }
     // Ajuste POR EQUIPO: se registra la parada del equipo elegido con esas horas.
     const cuello = maquinasLinea.find(m => m.detiene_linea) || maquinasLinea[0];
     const paradaMaq = (monitor?.paradas || []).find(p => p.maquina_id === cuello?.id && !p.hora_fin)
@@ -796,14 +821,16 @@ export default function App({ usuario, onSalir }) {
         const causaId = Number(ajustar.causa) ||
           (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion))?.id;
         if (!causaId) throw new Error('elegí la causa de la parada');
-        const maq = maquinasLinea.find(m => m.id === ajustar.equipo_id);
+        const maq = (ajustar.equipos || maquinasLinea).find(m => m.id === ajustar.equipo_id);
+        const lineaDe = (trama.find(t => t.maquina_id === ajustar.equipo_id) || {}).linea_id
+          || lineaActual?.linea_id || null;
         await api.crearParada({
           maquina_id: ajustar.equipo_id,
           codigo_causa_id: causaId,
           hora_inicio: new Date(ajustar.desde).toISOString(),
           hora_fin: ajustar.hasta ? new Date(ajustar.hasta).toISOString() : null,
-          linea_id: lineaActual?.linea_id || null,
-          comentario: 'Horas informadas en el tablero'
+          linea_id: lineaDe,
+          comentario: ajustar.corte ? 'Horas informadas en el tablero (proceso terminado)' : 'Horas informadas en el tablero'
         });
         setAjustar(null);
         api.monitor().then(setMonitor).catch(() => {});
@@ -2065,10 +2092,17 @@ export default function App({ usuario, onSalir }) {
               <>
                 <div className="side-h">Procesos terminados</div>
                 {terminados.map(c => (
-                  <button key={c.id} className="proc-corte terminado" onClick={() => abrirAjusteHoras()}
-                          title="Editar las horas del proceso terminado o agregar una detención">
+                  <button key={c.id} className="proc-corte terminado" onClick={() => abrirAjusteHoras(c)}
+                          title="Editar las horas de un equipo de este proceso o agregar una detención">
                     <b>{hhmm(c.desde)} – {hhmm(c.hasta)}</b>
-                    <small>{fmtMin(c.minutos)} · tocar para editar</small>
+                    <small>{fmtMin(c.minutos)} · terminado · tocar para editar</small>
+                    <span className="pc-lineas">
+                      {(c.lineas || []).map(l => {
+                        const lt = lineas.find(x => x.linea_id === l.linea_id) || {};
+                        const esp = [lt.especie, lt.producto].filter(Boolean).join(' · ');
+                        return <i key={String(l.linea_id)}>{l.nombre}{esp ? ` — ${esp}` : ''}</i>;
+                      })}
+                    </span>
                   </button>
                 ))}
               </>
@@ -2420,6 +2454,12 @@ export default function App({ usuario, onSalir }) {
         <div className="confirma-capa" onClick={() => setAjustar(null)}>
           <div className="confirma" onClick={e => e.stopPropagation()}>
             <h3>{ajustar.modo === 'equipo' ? 'Horas de la parada' : 'Horas del corte'}</h3>
+            {ajustar.corte && (
+              <p className="aj-corte">
+                Proceso {hhmm(ajustar.corte.desde)}–{hhmm(ajustar.corte.hasta)}
+                {(ajustar.corte.lineas || []).length ? ` · ${ajustar.corte.lineas.map(l => l.nombre).join(' + ')}` : ''}
+              </p>
+            )}
             <p>
               {ajustar.modo === 'equipo'
                 ? 'Elegí el equipo y la hora en que estuvo detenido. Si dejás el fin vacío, sigue parado.'
@@ -2437,9 +2477,9 @@ export default function App({ usuario, onSalir }) {
               <label className="an-campo">Equipo
                 <select value={ajustar.equipo_id ?? ''}
                         onChange={e => setAjustar({ ...ajustar, equipo_id: Number(e.target.value) })}>
-                  {maquinasLinea.map(m => (
+                  {(ajustar.equipos || maquinasLinea).map(m => (
                     <option key={m.id} value={m.id}>
-                      {m.nombre_corto}{m.detiene_linea ? ' · cuello' : ''}
+                      {m.linea ? `${m.linea} · ` : ''}{m.nombre_corto}{m.detiene_linea ? ' · cuello' : ''}
                     </option>
                   ))}
                 </select>
