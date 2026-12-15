@@ -291,7 +291,7 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
         {porCausa.length ? (
           <>
             <Barras filas={porCausa.map(c => ({
-              etiqueta: c.causa, valor: c.minutos,
+              etiqueta: c.equipos ? `${c.causa} · ${c.equipos}` : c.causa, valor: c.minutos,
               texto: `${fmtMin(c.minutos)} · ${c.pct}%`, clase: 'causa'
             }))} max={maxCausa} />
             <table className="pdf-tabla">
@@ -299,7 +299,7 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
               <tbody>
                 {porCausa.map(c => (
                   <tr key={c.causa}>
-                    <td>{c.causa}</td><td>{c.categoria}</td><td>{c.paradas}</td>
+                    <td>{c.causa}{c.equipos ? ` · ${c.equipos}` : ''}</td><td>{c.categoria}</td><td>{c.paradas}</td>
                     <td>{c.minutos}</td><td>{c.pct}%</td><td>{c.acum}%</td>
                   </tr>
                 ))}

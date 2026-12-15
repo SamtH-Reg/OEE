@@ -2633,12 +2633,27 @@ app.get('/api/analisis', async (req) => {
 
   const total = tiempoReal.rows[0]?.minutos ?? resumen.rows[0].minutos ?? 0;
   let acum = 0;
+  // equipo(s) por causa: los que más tiempo se llevaron en cada una (del historial,
+  // que ya viene filtrado por línea/equipo)
+  const equiposPorCausa = new Map();
+  for (const h of historial.rows) {
+    if (h.es_planificada || h.fuera_servicio) continue;
+    if (!equiposPorCausa.has(h.causa)) equiposPorCausa.set(h.causa, new Map());
+    const mm = equiposPorCausa.get(h.causa);
+    mm.set(h.maquina, (mm.get(h.maquina) || 0) + (Number(h.minutos) || 0));
+  }
+  const equiposDeCausa = (causa) => {
+    const mm = equiposPorCausa.get(causa);
+    if (!mm) return '';
+    return [...mm.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n).join(', ');
+  };
+
   const pareto = conReal(porCausa.rows, mCausa, 'id')
     .sort((a, b) => b.minutos - a.minutos || b.paradas - a.paradas)
     .map(r => {
       const pct = total ? Math.round((r.minutos / total) * 100) : 0;
       acum += pct;
-      return { ...r, pct, acum: Math.min(100, acum) };
+      return { ...r, pct, acum: Math.min(100, acum), equipos: equiposDeCausa(r.causa) };
     });
 
   let operadores = [];

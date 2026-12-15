@@ -377,7 +377,10 @@ export default function Analisis({ onClose }) {
                   <div className="an-barra" key={c.causa + c.categoria}>
                     <div className="an-barra-txt">
                       <b>{c.causa}</b>
-                      <small>{c.categoria}{c.es_planificada ? ' · planificada' : ''}</small>
+                      <small>
+                        {c.categoria}{c.es_planificada ? ' · planificada' : ''}
+                        {c.equipos ? ` · ${c.equipos}` : ''}
+                      </small>
                     </div>
                     <div className="an-pista">
                       <i style={{ width: `${Math.max(3, (c.minutos / maxCausa) * 100)}%` }}
@@ -393,7 +396,7 @@ export default function Analisis({ onClose }) {
                   <tbody>
                     {(todasCausas ? data.porCausa : data.porCausa.slice(0, 10)).map(c => (
                       <tr key={'t' + c.causa + c.categoria}>
-                        <td>{c.causa}</td><td>{c.paradas}</td><td>{c.minutos}</td>
+                        <td>{c.causa}{c.equipos ? ` · ${c.equipos}` : ''}</td><td>{c.paradas}</td><td>{c.minutos}</td>
                         <td>{c.pct}%</td><td>{c.acum}%</td>
                       </tr>
                     ))}
