@@ -1964,7 +1964,7 @@ app.get('/api/monitor', async () => {
   if (!turno) return { turno: null, paradas: [], ahora };
   const p = await q(`
     select p.id, p.maquina_id, m.nombre_corto as maquina,
-           c.descripcion as causa, c.es_planificada, p.estado,
+           c.descripcion as causa, c.es_planificada, c.fuera_servicio, p.estado,
            p.hora_inicio, p.hora_fin,
            greatest(0, round(extract(epoch from (coalesce(p.hora_fin, now()) - p.hora_inicio)) / 60))::int as minutos
       from registro_paradas p
@@ -2508,9 +2508,9 @@ app.get('/api/analisis', async (req) => {
               coalesce(sum(${min}), 0)::int as minutos_total,
               count(*) filter (where cc.es_planificada)::int as planificadas,
               coalesce(sum(${min}) filter (where cc.es_planificada), 0)::int as minutos_planificados,
-              count(*) filter (where p.estado = 'activa')::int as abiertas,
+              count(*) filter (where p.estado = 'activa' and not cc.fuera_servicio)::int as abiertas,
               count(distinct p.maquina_id)::int as equipos,
-              coalesce(max(${min}) filter (where not cc.es_planificada), 0)::int as peor,
+              coalesce(max(${min}) filter (where not cc.es_planificada and not cc.fuera_servicio), 0)::int as peor,
               coalesce(sum((${min} / 60.0) * (${personas}))
                        filter (where not cc.es_planificada and not cc.fuera_servicio), 0)::numeric(12,1) as hh
               , count(*) filter (where cc.fuera_servicio)::int as equipos_fuera
@@ -2528,7 +2528,7 @@ app.get('/api/analisis', async (req) => {
          select p.maquina_id, (${min})::numeric as minutos, p.hora_inicio
            from registro_paradas p
            join codigos_causa cc on cc.id = p.codigo_causa_id
-          where p.estado <> 'anulada' and not cc.es_planificada
+          where p.estado <> 'anulada' and not cc.es_planificada and not cc.fuera_servicio
             and p.hora_inicio >= $1 and p.hora_inicio < $2 ${filtro}
          union all
          -- parada de TODA la línea (desabastecimiento, agua, fin de proceso): la sufren
@@ -2539,7 +2539,8 @@ app.get('/api/analisis', async (req) => {
            from registro_paradas p
            join codigos_causa cc on cc.id = p.codigo_causa_id
            join linea_maquinas lm on lm.linea_id = p.linea_id and lm.maquina_id <> p.maquina_id
-          where p.estado <> 'anulada' and not cc.es_planificada and p.alcance = 'linea'
+          where p.estado <> 'anulada' and not cc.es_planificada and not cc.fuera_servicio
+            and p.alcance = 'linea'
             and p.hora_inicio >= $1 and p.hora_inicio < $2 ${filtro}
        )
        select pr.maquina_id, m.nombre_corto as nombre, m.nombre as nombre_largo, a.nombre as area,
@@ -2567,7 +2568,7 @@ app.get('/api/analisis', async (req) => {
         group by 1 order by 1`, params),
     q(`select p.id, p.maquina_id, m.nombre_corto as maquina, a.nombre as area,
               p.linea_id, l.nombre as linea, cc.descripcion as causa, cg.nombre as categoria,
-              cc.es_planificada, p.estado, p.hora_inicio, p.hora_fin,
+              cc.es_planificada, cc.fuera_servicio, p.estado, p.hora_inicio, p.hora_fin,
               ${min} as minutos, (${personas})::numeric(6,1) as personas, p.alcance,
               p.comentarios_operador as comentario,
               coalesce((

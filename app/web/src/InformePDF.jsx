@@ -100,6 +100,7 @@ export default function InformePDF({ desde, hasta, equipo, data, trio }) {
   const personasAfectadas = (() => {
     const m = new Map();
     for (const p of (data?.historial || [])) {
+      if (p.fuera_servicio) continue;   // fuera de servicio no es una detención con gente parada
       // la línea cuenta una vez; un equipo sin línea (túnel) cuenta con su propia dotación
       const clave = p.linea_id ? 'l' + p.linea_id : 'm' + p.maquina_id;
       m.set(clave, Math.max(m.get(clave) || 0, Number(p.personas) || 0));

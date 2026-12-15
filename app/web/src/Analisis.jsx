@@ -256,6 +256,7 @@ export default function Analisis({ onClose }) {
   const personasAfectadas = (() => {
     const porLinea = new Map();
     for (const p of (data?.historial || [])) {
+      if (p.fuera_servicio) continue;   // fuera de servicio no es una detención con gente parada
       // la línea cuenta una vez; un equipo sin línea (túnel) cuenta con su propia dotación
       const clave = p.linea_id ? 'l' + p.linea_id : 'm' + p.maquina_id;
       porLinea.set(clave, Math.max(porLinea.get(clave) || 0, Number(p.personas) || 0));

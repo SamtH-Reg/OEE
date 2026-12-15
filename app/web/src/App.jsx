@@ -951,6 +951,7 @@ export default function App({ usuario, onSalir }) {
     const todas = [];
     let abiertas = 0;
     for (const p of paradas) {
+      if (p.fuera_servicio) continue;   // fuera de servicio no es tiempo perdido
       todas.push(p);
       if (p.estado === 'activa') abiertas += 1;
       for (const lid of (dueno.get(p.maquina_id) || [])) {
