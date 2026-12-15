@@ -2881,8 +2881,12 @@ app.patch('/api/turnos/corte', async (req, reply) => {
       const maq = await q(`select maquina_id from linea_maquinas
                             where linea_id = $1 order by (detiene_linea is not true), posicion, rama limit 1`, [lineaId]);
       if (maq.rowCount) {
-        const causa = await q(`select id from codigos_causa where codigo = 'OPE-DET-INFO'
-                                or lower(descripcion) = 'detención informada' limit 1`);
+        // la causa la elige quien ajusta (antes quedaba siempre "Detención informada")
+        const elegida = Number(b.codigo_causa_id) || null;
+        const causa = elegida
+          ? await q('select id from codigos_causa where id = $1', [elegida])
+          : await q(`select id from codigos_causa where codigo = 'OPE-DET-INFO'
+                      or lower(descripcion) = 'detención informada' limit 1`);
         const causaId = causa.rows[0]?.id || null;
         const ya = await q(`select id from registro_paradas
                              where linea_id = $1 and hora_inicio = $2 and hora_fin = $3

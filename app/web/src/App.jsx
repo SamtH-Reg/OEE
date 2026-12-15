@@ -769,7 +769,10 @@ export default function App({ usuario, onSalir }) {
   function pedirHorasDelCorte() {
     // Por defecto, la hora en que se activa. Si la línea ya venía trabajando,
     // la hora se corrige a mano (no se hereda la del armado anterior).
-    setAjustar({ desde: aInput(new Date()), hasta: '', linea_id: lineaActual?.linea_id || null });
+    setAjustar({
+      desde: aInput(new Date()), hasta: '', linea_id: lineaActual?.linea_id || null,
+      causa: (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion))?.id || ''
+    });
   }
 
   function abrirAjusteHoras() {
@@ -815,7 +818,8 @@ export default function App({ usuario, onSalir }) {
       const r = await api.ajustarCorte({
         desde: new Date(ajustar.desde).toISOString(),
         hasta: ajustar.hasta ? new Date(ajustar.hasta).toISOString() : null,
-        linea_id: ajustar.linea_id || null
+        linea_id: ajustar.linea_id || null,
+        codigo_causa_id: Number(ajustar.causa) || null
       });
       setAjustar(null);
       api.monitor().then(setMonitor).catch(() => {});
@@ -2428,16 +2432,14 @@ export default function App({ usuario, onSalir }) {
                 ? 'Elegí el equipo y la hora en que estuvo detenido. Si dejás el fin vacío, sigue parado.'
                 : 'Viene con la hora actual: cambiala si la línea ya venía trabajando. Si dejás el fin vacío, sigue en curso.'}
             </p>
-            {ajustar.modo === 'equipo' && (
-              <label className="an-campo">Causa
-                <select value={ajustar.causa ?? ''}
-                        onChange={e => setAjustar({ ...ajustar, causa: e.target.value })}>
-                  {(cat?.causas || []).filter(c => !c.es_planificada).map(c => (
-                    <option key={c.id} value={c.id}>{c.descripcion}</option>
-                  ))}
-                </select>
-              </label>
-            )}
+            <label className="an-campo">Causa
+              <select value={ajustar.causa ?? ''}
+                      onChange={e => setAjustar({ ...ajustar, causa: e.target.value })}>
+                {(cat?.causas || []).filter(c => !c.es_planificada && !c.fuera_servicio).map(c => (
+                  <option key={c.id} value={c.id}>{c.descripcion}</option>
+                ))}
+              </select>
+            </label>
             {ajustar.modo === 'equipo' && (
               <label className="an-campo">Equipo
                 <select value={ajustar.equipo_id ?? ''}
