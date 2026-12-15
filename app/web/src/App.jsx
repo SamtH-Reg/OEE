@@ -1870,7 +1870,7 @@ export default function App({ usuario, onSalir }) {
     return (
       <button className={`tile ${est.tipo}`} onClick={() => tocar(m, est)}>
         {conPosicion && m.posicion && <span className="code">Etapa {m.posicion}</span>}
-        {m.personas_afectadas > 0 && (
+        {m.personas_afectadas > 0 && est.tipo !== 'fuera' && (
           <span className="pers" title="Personas en este equipo (asistencia del día)">
             {m.personas_afectadas} pers.
           </span>
@@ -1956,6 +1956,23 @@ export default function App({ usuario, onSalir }) {
       {sinRed && (
         <div className="aviso off">Sin conexión · los registros quedan en la tablet y se envían al volver la red</div>
       )}
+      {(() => {
+        const enTurno = new Set((trama || []).filter(t => idsTurno.includes(t.linea_id)).map(t => t.maquina_id));
+        const fuera = (maqs || [])
+          .filter(m => enTurno.has(m.id))
+          .map(m => ({ m, e: estadoDe(m) }))
+          .filter(x => x.e.tipo === 'fuera');
+        if (!fuera.length) return null;
+        return (
+          <div className="aviso fuera-servicio">
+            <span>
+              ⏸ Fuera de servicio:{' '}
+              {fuera.map(x => `${x.m.nombre_corto} (desde ${horas(x.e.p?.hora_inicio)})`).join(' · ')}
+            </span>
+          </div>
+        );
+      })()}
+
       {turnoCerrado && (
         <div className="aviso cerrado">
           <span>

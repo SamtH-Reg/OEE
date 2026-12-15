@@ -85,6 +85,7 @@ header{
 }
 .aviso.off{background:var(--plan-bg);border-color:#EBD6A6;color:#7A5610}
 .aviso.error{background:var(--stop-bg);border-color:#F2C9C4;color:#98271E}
+.aviso.fuera-servicio{background:#EEF1F4;border-color:#C9D2DB;color:#334155;font-weight:600}
 
 /* ---------------- layout ---------------- */
 .layout{flex:1;display:flex;min-height:0}
