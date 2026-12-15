@@ -2025,20 +2025,6 @@ export default function App({ usuario, onSalir }) {
               </div>
             )}
 
-            {(() => {
-              const cortes = monitor?.cortes || [];
-              const corte = cortes.find(c => !c.hasta) || cortes[0];
-              if (!corte) return null;
-              return (
-                <button className="proc-corte" onClick={() => abrirAjusteHoras()}
-                        title="Editar las horas del corte o agregar una detención">
-                  <span className="pc-h">Corte del proceso</span>
-                  <b>{hhmm(corte.desde)} – {corte.hasta ? hhmm(corte.hasta) : 'ahora'}</b>
-                  <small>{fmtMin(corte.minutos)} · {corte.hasta ? 'terminado' : 'en curso'} · tocar para editar</small>
-                </button>
-              );
-            })()}
-
             {puedeSupervisar && cambiosPendientes && (
               <button className="btn-guardar-proc ancho" onClick={guardarProcesoTurno}
                       disabled={!lineasSel.length || turnoCerrado}>
@@ -2071,6 +2057,23 @@ export default function App({ usuario, onSalir }) {
               })}
             </>
           )}
+
+          {(() => {
+            const terminados = (monitor?.cortes || []).filter(c => c.hasta);
+            if (!terminados.length) return null;
+            return (
+              <>
+                <div className="side-h">Procesos terminados</div>
+                {terminados.map(c => (
+                  <button key={c.id} className="proc-corte terminado" onClick={() => abrirAjusteHoras()}
+                          title="Editar las horas del proceso terminado o agregar una detención">
+                    <b>{hhmm(c.desde)} – {hhmm(c.hasta)}</b>
+                    <small>{fmtMin(c.minutos)} · tocar para editar</small>
+                  </button>
+                ))}
+              </>
+            );
+          })()}
 
           <div className="side-foot">
             <span>{totalDetenidas} máquinas detenidas</span>
