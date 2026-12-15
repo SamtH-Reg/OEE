@@ -1274,8 +1274,22 @@ header{
 .proc-corte.terminado:hover{background:#EEF1F4}
 .proc-corte.terminado b{font-size:14px}
 .proc-corte.terminado small{color:var(--muted)}
-.proc-terminado{display:flex;flex-direction:column;gap:6px}
-.proc-terminado .line-item.compacto.terminado{margin-top:0;opacity:.9}
+.proc-terminado{
+  display:flex;flex-direction:column;gap:1px;margin-top:6px;padding:8px;
+  border:1px solid #D8DEE5;border-radius:12px;background:#EEF0F3;
+}
+.proc-terminado .proc-corte.terminado{
+  background:transparent;border:0;margin-top:0;padding:4px 6px;border-radius:8px;
+}
+.proc-terminado .proc-corte.terminado:hover{background:#E2E6EB}
+.proc-terminado .proc-corte.terminado b{font-size:14px;color:#334155}
+.proc-terminado .line-item.compacto.terminado{
+  min-height:0;padding:7px 6px;margin-top:0;background:transparent;border:0;
+  box-shadow:none;border-radius:8px;
+}
+.proc-terminado .line-item.compacto.terminado:hover{background:#E2E6EB}
+.proc-terminado .line-item.compacto.terminado .lname b{font-size:13.5px;font-weight:600;color:#334155}
+.proc-terminado .line-item.compacto.terminado .lname small{font-size:12px;margin-top:2px;color:#64748b}
 .aj-corte{font-size:12.5px;color:var(--muted);margin:0 0 6px;line-height:1.4}
 
 /* aviso al activar una línea que reemplaza a otra en funcionamiento */
