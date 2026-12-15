@@ -410,7 +410,9 @@ async function idProductoCat(nombre) {
   const r = await q(`select id from productos
                       where upper(normalize(nombre, NFD)) = $1
                          or upper(normalize(codigo, NFD)) = $1
-                         or upper(normalize(nombre, NFD)) like $1 || '%' limit 1`, [busca]);
+                         or upper(normalize(nombre, NFD)) like $1 || '%'
+                         or $1 like upper(normalize(nombre, NFD)) || '%'
+                      limit 1`, [busca]);
   return r.rows[0]?.id || null;
 }
 

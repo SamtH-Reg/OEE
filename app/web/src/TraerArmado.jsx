@@ -85,10 +85,12 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     return m;
   }, [lineas]);
 
-  // La línea del tablero se elige por ESPECIE + PRODUCTO (lo que se está haciendo),
-  // no por el número del nombre. Si no hay una línea para ese proceso se propone
-  // crear una nueva "LÍNEA <n> · ESPECIE · PRODUCTO".
+  // La línea del tablero se elige por ESPECIE + PRODUCTO + OPERACIÓN (lo que se está
+  // haciendo). Si no hay una línea para ese proceso se crea una nueva con el mismo
+  // formato que las demás: "LÍNEA C · REINETA · MANUAL".
   const slug = (t) => norm(t).replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const opCorta = (op) => (/MECANIZAD/i.test(norm(op)) ? 'MECANIZADA' : 'MANUAL');
+
   function lineaPara(f) {
     const clave = String(f.clave || f.linea || '').trim().toUpperCase();
     if (clave === 'EMPAQUE') {
@@ -97,22 +99,47 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     const esp = norm(f.especie);
     const prod = norm(f.producto);
     if (!esp || !prod) return null;
-    const opMecanizada = /MECANIZAD/.test(norm(f.operacion));   // MANUAL vs MECANIZADA 176
+    const opMecanizada = /MECANIZAD/.test(norm(f.operacion));
     const esMec = (l) => /MECANIZAD/i.test(norm(l.nombre));
-    const porProceso = lineas.filter(l => {
+    const candidatas = lineas.filter(l => {
       const le = norm(l.especie);
+      if (!le) return false;
+      if (!(le === esp || le.includes(esp) || esp.includes(le))) return false;
+      if ((opMecanizada ? esMec(l) : !esMec(l)) === false) return false;
       const lp = norm(l.producto);
-      if (!le || !lp) return false;
-      const espOk = le === esp || le.includes(esp) || esp.includes(le);
-      const prodOk = lp === prod || lp.startsWith(prod) || prod.startsWith(lp)
+      if (!lp) return true;   // línea sin producto cargado: calza por especie + operación
+      return lp === prod || lp.startsWith(prod) || prod.startsWith(lp)
         || lp.includes(prod) || prod.includes(lp);
-      return espOk && prodOk;
     });
-    // la operación manda: un proceso MANUAL no va a una línea MECANIZADA (y viceversa)
-    const cand = porProceso.filter(l => (opMecanizada ? esMec(l) : !esMec(l)));
-    // de esas, la que tiene la misma letra/número (LÍNEA A -> A); si ninguna tiene
-    // letra, la primera sin clave; si no, no hay línea para ese proceso (se crea)
-    return cand.find(l => claveDeLinea(l.nombre) === clave) || null;
+    return candidatas.find(l => claveDeLinea(l.nombre) === clave) || null;
+  }
+
+  // arma la tabla que se muestra: asistencia -> línea (o equipo) del tablero
+  function cruzar(filasAsis) {
+    return filasAsis.map(f => {
+      const clave = String(f.clave || f.linea || '').trim().toUpperCase();
+      const encaja = lineaPara(f);
+      const esp = String(f.especie || '').trim().toUpperCase();
+      const prod = String(f.producto || '').trim().toUpperCase();
+      const op = opCorta(f.operacion);
+      const crear = (!encaja && clave !== 'EMPAQUE' && esp && prod)
+        ? {
+            codigo: `L${clave}-${slug(esp)}-${slug(op)}`.slice(0, 60),
+            nombre: `LÍNEA ${clave} · ${esp} · ${op}`.slice(0, 90),
+            especie: esp,
+            producto: prod
+          }
+        : null;
+      return {
+        ...f,
+        clave,
+        nombre: encaja ? encaja.nombre : (crear ? crear.nombre : `Línea ${clave}`),
+        linea_id: encaja ? encaja.linea_id : null,
+        crear,
+        maquina_id: null,
+        enSistema: !!encaja || !!crear
+      };
+    });
   }
 
   async function traer(fecha) {
