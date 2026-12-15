@@ -503,8 +503,12 @@ app.get('/api/asistencia', async (req, reply) => {
     // detalle por línea del ÚLTIMO tramo: función + especie + producto + personas
     let detallePorLinea = {};
     try {
-      const rd = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_armado_detalle`,
+      let rd = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_detalle_op`,
         { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
+      if (!rd.ok) {
+        rd = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_armado_detalle`,
+          { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
+      }
       if (rd.ok) {
         const fd = await rd.json();
         // por línea: el último tramo con gente significativa (>= 10 % de la línea);
@@ -529,12 +533,16 @@ app.get('/api/asistencia', async (req, reply) => {
         for (const x of fd) {
           const k = String(x.linea || '').trim().toUpperCase();
           if (String(x.tramo) !== String(ultimo[k])) continue;
-          (detallePorLinea[k] = detallePorLinea[k] || []).push({
+          const fila = {
             nombre: String(x.funcion || '').trim().toUpperCase() || 'SIN FUNCIÓN',
             personas: Number(x.personas) || 0,
             especie: x.especie || null,
-            producto: x.producto || null
-          });
+            producto: x.producto || null,
+            operacion: x.operacion || null
+          };
+          const arr = (detallePorLinea[k] = detallePorLinea[k] || []);
+          arr.push(fila);
+          if (fila.operacion && !arr.operacion) arr.operacion = fila.operacion;
         }
 
         // Qué funciones corresponden al producto según el catálogo de producción de
@@ -581,7 +589,8 @@ app.get('/api/asistencia', async (req, reply) => {
           if (f.producto) porProd.set(f.producto, (porProd.get(f.producto) || 0) + f.personas);
         }
         const producto = [...porProd.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-        return { ...l, especie: especies[l.linea] || null, producto, detalle: det };
+        const operacion = (det && det.operacion) || null;
+        return { ...l, especie: especies[l.linea] || null, producto, operacion, detalle: det };
       })
       .sort((a, b) => a.linea.localeCompare(b.linea));
     // especie del día: la de la línea con más gente (para marcarla en las líneas armadas)
@@ -758,16 +767,14 @@ app.put('/api/lineas/armado', async (req, reply) => {
         const seccionIds = codigos.map((c) => idPorCodigo.get(c)).filter(Boolean);
 
 
-        // La línea queda armada con: eventualidades + tríos + equipos de empaque +
-        // las secciones (funciones) en el orden de la asistencia.
-        const actuales = (await q(`select lm.maquina_id, m.nombre_corto, lm.detiene_linea
+        // La línea conserva TODOS sus equipos (eventualidades, tríos, máquinas como
+        // Baader/Borncut/Multivac…) en su orden; las secciones viejas (SEC-…) se
+        // reemplazan por las de hoy, que van al final.
+        const actuales = (await q(`select lm.maquina_id, m.nombre_corto, m.codigo, lm.detiene_linea
                                      from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
                                     where lm.linea_id = $1 order by lm.posicion, lm.rama`, [id])).rows;
-        const empaque = new Set((await q('select id from maquinas where funciones_asistencia is not null')).rows.map((r) => r.id));
-        const ev = actuales.filter((x) => /^EVENTUALIDAD/i.test(x.nombre_corto));
-        const trios = actuales.filter((x) => /^TRIO\b/i.test(x.nombre_corto));
-        const emp = actuales.filter((x) => empaque.has(x.maquina_id));
-        const candidatos = [...ev, ...trios, ...emp,
+        const propias = actuales.filter((x) => !/^SEC-/i.test(x.codigo || ''));
+        const candidatos = [...propias,
           ...seccionIds.map((mid) => ({ maquina_id: mid, detiene_linea: false }))];
         const vistos = new Set();
         const finales = candidatos.filter((x) => (vistos.has(x.maquina_id) ? false : (vistos.add(x.maquina_id), true)));

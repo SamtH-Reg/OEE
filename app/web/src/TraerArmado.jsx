@@ -97,7 +97,9 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     const esp = norm(f.especie);
     const prod = norm(f.producto);
     if (!esp || !prod) return null;
-    const candidatas = lineas.filter(l => {
+    const opMecanizada = /MECANIZAD/.test(norm(f.operacion));   // MANUAL vs MECANIZADA 176
+    const esMec = (l) => /MECANIZAD/i.test(norm(l.nombre));
+    const porProceso = lineas.filter(l => {
       const le = norm(l.especie);
       const lp = norm(l.producto);
       if (!le || !lp) return false;
@@ -106,46 +108,11 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
         || lp.includes(prod) || prod.includes(lp);
       return espOk && prodOk;
     });
-    // entre las que calzan, la de la misma letra/número (LÍNEA A -> A)
-    const deLetra = candidatas.find(l => claveDeLinea(l.nombre) === clave);
-    if (deLetra) return deLetra;
-    // misma letra y misma especie aunque el texto del producto no coincida igual
-    // (ej. LÍNEA C · REINETA · MECANIZADA 176 -> Filete IQF 5 kg)
-    const mismaLetraEspecie = lineas.find(l => {
-      if (claveDeLinea(l.nombre) !== clave) return false;
-      const le = norm(l.especie);
-      return !!le && (le === esp || le.includes(esp) || esp.includes(le));
-    });
-    return mismaLetraEspecie || candidatas[0] || null;
-  }
-
-  // arma la tabla que se muestra: asistencia -> línea (o equipo) del tablero
-  function cruzar(filasAsis) {
-    return filasAsis.map(f => {
-      // la API devuelve `linea`; el listado pegado a mano, `clave`
-      const clave = String(f.clave || f.linea || '').trim().toUpperCase();
-      const encaja = lineaPara(f);
-      const esp = String(f.especie || '').trim().toUpperCase();
-      const prod = String(f.producto || '').trim().toUpperCase();
-      // línea nueva si hay especie+producto y ninguna línea del tablero es de ese proceso
-      const crear = (!encaja && clave !== 'EMPAQUE' && esp && prod)
-        ? {
-            codigo: `L${clave}-${slug(esp)}-${slug(prod)}`.slice(0, 60),
-            nombre: `LÍNEA ${clave} · ${esp} · ${prod}`.slice(0, 90),
-            especie: esp,
-            producto: prod
-          }
-        : null;
-      return {
-        ...f,
-        clave,
-        nombre: encaja ? encaja.nombre : (crear ? crear.nombre : `Línea ${clave}`),
-        linea_id: encaja ? encaja.linea_id : null,
-        crear,
-        maquina_id: null,
-        enSistema: !!encaja || !!crear
-      };
-    });
+    // la operación manda: un proceso MANUAL no va a una línea MECANIZADA (y viceversa)
+    const cand = porProceso.filter(l => (opMecanizada ? esMec(l) : !esMec(l)));
+    // de esas, la que tiene la misma letra/número (LÍNEA A -> A); si ninguna tiene
+    // letra, la primera sin clave; si no, no hay línea para ese proceso (se crea)
+    return cand.find(l => claveDeLinea(l.nombre) === clave) || null;
   }
 
   async function traer(fecha) {
