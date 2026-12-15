@@ -1999,19 +1999,6 @@ export default function App({ usuario, onSalir }) {
           <div className="proceso-box">
             <div className="side-h">Proceso del turno</div>
 
-            <button className={`lineas-sel ${lineasAbierto ? 'abierto' : ''}`}
-                    onClick={() => setLineasAbierto(v => !v)} aria-expanded={lineasAbierto}>
-              <span>
-                <b>Cambiar líneas del turno</b>
-                <small>
-                  {lineasSel.length
-                    ? `${lineasSel.length} de ${lineas.length} ${lineas.length === 1 ? 'línea' : 'líneas'}`
-                    : 'Ninguna marcada'}
-                </small>
-              </span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6" /></svg>
-            </button>
-
             {puedeSupervisar && (
               <div className="proc-acciones">
                 <button className="proc-btn" onClick={() => abrirLineaRapida([])}
@@ -2035,46 +2022,6 @@ export default function App({ usuario, onSalir }) {
                     </div>
                   )}
                 </div>
-              </div>
-            )}
-
-            {lineasAbierto && (
-              <div className="lineas-lista">
-                {lineas.map(l => {
-                  const dentro = lineasSel.includes(l.linea_id);
-                  const fija = idsTurno.includes(l.linea_id);   // ya está en el turno guardado
-                  return (
-                    <div key={l.linea_id}
-                         className={`lineas-op ${dentro ? 'on' : ''} ${fija ? 'fija' : ''}`}
-                         title={fija ? 'Está en el turno: para sacarla usá «Archivar» en su tablero' : undefined}>
-                      <button className="lineas-toggle" aria-pressed={dentro}
-                              onClick={() => {
-                                if (!puedeSupervisar) return;
-                                if (fija) {
-                                  setError('Esa línea está en el turno. Para sacarla abrila y usá «Archivar».');
-                                  return;
-                                }
-                                toggleLinea(l.linea_id);
-                              }}>
-                        <span className={`line-check ${dentro ? 'on' : ''}`} aria-hidden="true">
-                          {dentro ? '✓' : ''}
-                        </span>
-                        <b>{l.nombre}</b>
-                      </button>
-                      <button className="lineas-abrir" aria-label={`Ver ${l.nombre}`}
-                              onClick={() => { setSel(l.linea_id); setLineasAbierto(false); }}>
-                        ›
-                      </button>
-                    </div>
-                  );
-                })}
-                {!lineas.length && <div className="armado-vacio">No hay líneas cargadas</div>}
-                {procesoId && (
-                  <button className="lineas-ver"
-                          onClick={() => { setSel(procesoId ? 'p:' + procesoId : 'todas'); setLineasAbierto(false); }}>
-                    Ver el tablero en vivo
-                  </button>
-                )}
               </div>
             )}
 
