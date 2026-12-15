@@ -2321,7 +2321,7 @@ export default function App({ usuario, onSalir }) {
                         {(c.lineas || []).map(l => l.nombre).join('  +  ') || 'sin proceso'}
                       </span>
                       <span className="mc-min">
-                        {fmtMin(c.minutos)}{c.hasta ? '' : ' · en curso'}
+                        {fmtMin(c.minutos)}{c.hasta ? ' · terminado' : ' · en curso'}
                       </span>
                       <span className="mc-perd">
                         {c.perdidos > 0 ? `${fmtMin(c.perdidos)} perdidos` : 'sin paradas'}

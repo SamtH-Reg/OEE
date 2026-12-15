@@ -107,9 +107,17 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
       if (!(le === esp || le.includes(esp) || esp.includes(le))) return false;
       if ((opMecanizada ? esMec(l) : !esMec(l)) === false) return false;
       const lp = norm(l.producto);
-      if (!lp) return true;   // línea sin producto cargado: calza por especie + operación
-      return lp === prod || lp.startsWith(prod) || prod.startsWith(lp)
-        || lp.includes(prod) || prod.includes(lp);
+      if (lp) {
+        return lp === prod || lp.startsWith(prod) || prod.startsWith(lp)
+          || lp.includes(prod) || prod.includes(lp);
+      }
+      // sin producto cargado: si el nombre menciona otro producto, no calza
+      // (LÍNEA 1 · COJINOBA MOTEADA · HGT no sirve para FILETE)
+      const nombreL = norm(l.nombre);
+      const menciona = ['FILETE', 'HGT', 'HG', 'PORCIONES'].find(w => nombreL.includes(w));
+      if (!menciona) return true;
+      const palabraProd = prod.split(/[\s(]+/)[0] || '';
+      return palabraProd.startsWith(menciona) || menciona.startsWith(palabraProd);
     });
     return candidatas.find(l => claveDeLinea(l.nombre) === clave) || null;
   }
@@ -214,7 +222,11 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
         datos?.especie || null
       );
       const ids = [...new Set((r?.lineas || []).map(x => x.linea_id).filter(Boolean))];
-      await onCargar(ids.length ? ids : lineasOk.map(f => f.linea_id).filter(Boolean), datos?.inicio || null);
+      // si la asistencia trae varios tramos, el servidor ya dejó los cortes en su hora:
+      // no se pisa el último con la hora del primer tramo
+      const variosTramos = (datos?.inicios || []).length > 1;
+      await onCargar(ids.length ? ids : lineasOk.map(f => f.linea_id).filter(Boolean),
+        variosTramos ? null : (datos?.inicio || null));
     } catch (e) {
       setError(e.message);
     } finally {

@@ -837,7 +837,10 @@ app.put('/api/lineas/armado', async (req, reply) => {
         };
 
         await rearmar(id, idDestino === id ? seccionIds : []);
-        if (idDestino !== id) await rearmar(idDestino, seccionIds);
+        if (idDestino !== id) {
+          await rearmar(idDestino, seccionIds);
+          hechas.push({ linea_id: idDestino, personas: lista.reduce((a, x) => a + x.personas, 0) });
+        }
       }
 
       hechas.push({ linea_id: id, personas });
@@ -920,12 +923,17 @@ app.put('/api/lineas/armado', async (req, reply) => {
       const base = turnoId ? (await q(`select * from turno_procesos where turno_id = $1
                                         order by desde asc limit 1`, [turnoId])).rows[0] : null;
       if (base) {
-        const l0 = await lineasDeCorte(inicios[0].lineas);
+        // cada corte lleva las líneas que siguen trabajando + las del tramo nuevo
+        const acumuladas = [];
+        const sumar = (ids) => { for (const x of (ids || [])) if (!acumuladas.includes(x)) acumuladas.push(x); };
+        sumar(inicios[0].lineas);
+        const l0 = await lineasDeCorte(acumuladas);
         await q('update turno_procesos set desde = $2, lineas = $3 where id = $1',
           [base.id, inicios[0].iso, JSON.stringify(l0.length ? l0 : (base.lineas || []))]);
         for (const ini of inicios.slice(1)) {
+          sumar(ini.lineas);
           const ya = await q('select id from turno_procesos where turno_id = $1 and desde = $2', [turnoId, ini.iso]);
-          const ls = await lineasDeCorte(ini.lineas);
+          const ls = await lineasDeCorte(acumuladas);
           if (ya.rowCount) {
             if (ls.length) await q('update turno_procesos set lineas = $2 where id = $1', [ya.rows[0].id, JSON.stringify(ls)]);
             continue;
