@@ -75,7 +75,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
   const [texto, setTexto] = useState('');
   const [aviso, setAviso] = useState(null);
 
-  // letra/número -> línea del tablero
+  // letra/número -> línea del tablero (sólo para el listado pegado a mano)
   const porClave = useMemo(() => {
     const m = new Map();
     for (const l of lineas) {
@@ -85,19 +85,65 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     return m;
   }, [lineas]);
 
+  // La línea del tablero se elige por ESPECIE + PRODUCTO (lo que se está haciendo),
+  // no por el número del nombre. Si no hay una línea para ese proceso se propone
+  // crear una nueva "LÍNEA <n> · ESPECIE · PRODUCTO".
+  const slug = (t) => norm(t).replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  function lineaPara(f) {
+    const clave = String(f.clave || f.linea || '').trim().toUpperCase();
+    if (clave === 'EMPAQUE') {
+      return lineas.find(l => /^EMPAQUE\b/.test(norm(l.nombre))) || null;
+    }
+    const esp = norm(f.especie);
+    const prod = norm(f.producto);
+    if (!esp || !prod) return null;
+    const candidatas = lineas.filter(l => {
+      const le = norm(l.especie);
+      const lp = norm(l.producto);
+      if (!le || !lp) return false;
+      const espOk = le === esp || le.includes(esp) || esp.includes(le);
+      const prodOk = lp === prod || lp.startsWith(prod) || prod.startsWith(lp)
+        || lp.includes(prod) || prod.includes(lp);
+      return espOk && prodOk;
+    });
+    // entre las que calzan, la de la misma letra/número (LÍNEA A -> A)
+    const deLetra = candidatas.find(l => claveDeLinea(l.nombre) === clave);
+    if (deLetra) return deLetra;
+    // misma letra y misma especie aunque el texto del producto no coincida igual
+    // (ej. LÍNEA C · REINETA · MECANIZADA 176 -> Filete IQF 5 kg)
+    const mismaLetraEspecie = lineas.find(l => {
+      if (claveDeLinea(l.nombre) !== clave) return false;
+      const le = norm(l.especie);
+      return !!le && (le === esp || le.includes(esp) || esp.includes(le));
+    });
+    return mismaLetraEspecie || candidatas[0] || null;
+  }
+
   // arma la tabla que se muestra: asistencia -> línea (o equipo) del tablero
   function cruzar(filasAsis) {
     return filasAsis.map(f => {
       // la API devuelve `linea`; el listado pegado a mano, `clave`
       const clave = String(f.clave || f.linea || '').trim().toUpperCase();
-      const linea = porClave.get(clave) || null;
+      const encaja = lineaPara(f);
+      const esp = String(f.especie || '').trim().toUpperCase();
+      const prod = String(f.producto || '').trim().toUpperCase();
+      // línea nueva si hay especie+producto y ninguna línea del tablero es de ese proceso
+      const crear = (!encaja && clave !== 'EMPAQUE' && esp && prod)
+        ? {
+            codigo: `L${clave}-${slug(esp)}-${slug(prod)}`.slice(0, 60),
+            nombre: `LÍNEA ${clave} · ${esp} · ${prod}`.slice(0, 90),
+            especie: esp,
+            producto: prod
+          }
+        : null;
       return {
         ...f,
         clave,
-        nombre: linea ? linea.nombre : `Línea ${clave}`,
-        linea_id: linea ? linea.linea_id : null,
+        nombre: encaja ? encaja.nombre : (crear ? crear.nombre : `Línea ${clave}`),
+        linea_id: encaja ? encaja.linea_id : null,
+        crear,
         maquina_id: null,
-        enSistema: !!linea
+        enSistema: !!encaja || !!crear
       };
     });
   }
@@ -152,27 +198,29 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
   }
 
   async function cargar() {
-    const lineasOk = filas.filter(f => f.linea_id);
+    const lineasOk = filas.filter(f => f.linea_id || f.crear);
     const maqsOk = filas.filter(f => f.maquina_id);
     if (!lineasOk.length && !maqsOk.length) {
-      return setError('Ninguna de las líneas de la asistencia existe en el tablero.');
+      return setError('Ninguna de las líneas de la asistencia se puede armar.');
     }
     setGuardando(true);
     setError(null);
     try {
-      await api.cargarArmado(
-        lineasOk.map(f => ({ linea_id: f.linea_id, personas: f.personas, funciones: f.funciones, detalle: f.detalle || null })),
+      // cada tramo lleva SUS líneas: las que la asistencia marca a esa hora
+      const delTramo = (codes) => (codes || []).map(c => {
+        const f = lineasOk.find(x => x.clave === String(c).toUpperCase());
+        return f ? (f.linea_id || (f.crear ? f.crear.codigo : null)) : null;
+      }).filter(Boolean);
+      const r = await api.cargarArmado(
+        lineasOk.map(f => ({ linea_id: f.linea_id, crear: f.crear || null, personas: f.personas,
+                             funciones: f.funciones, detalle: f.detalle || null })),
         maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas })),
         true,         // las funciones quedan como equipos (secciones) de la línea
-        // cada tramo lleva SUS líneas (las que la asistencia marca a esa hora)
-        (datos?.inicios || []).map(i => ({
-          iso: i.iso,
-          especie: i.especie || null,
-          lineas: (i.lineas || []).map(c => porClave.get(String(c).toUpperCase())?.linea_id).filter(Boolean)
-        })),
+        (datos?.inicios || []).map(i => ({ iso: i.iso, especie: i.especie || null, lineas: delTramo(i.lineas) })),
         datos?.especie || null
       );
-      await onCargar(lineasOk.map(f => f.linea_id), datos?.inicio || null);
+      const ids = [...new Set((r?.lineas || []).map(x => x.linea_id).filter(Boolean))];
+      await onCargar(ids.length ? ids : lineasOk.map(f => f.linea_id).filter(Boolean), datos?.inicio || null);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -181,8 +229,8 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
   }
 
   const enTablero = filas.filter(f => f.enSistema);
-  const lineasOk = enTablero.filter(f => f.linea_id);
-  const nuevas = lineasOk.filter(f => !armadas.includes(f.linea_id));
+  const lineasOk = enTablero.filter(f => f.linea_id || f.crear);
+  const nuevas = lineasOk.filter(f => !f.linea_id || !armadas.includes(f.linea_id));
   const total = lineasOk.reduce((a, f) => a + f.personas, 0);
   const fuera = filas.filter(f => !f.enSistema);
 
@@ -231,7 +279,11 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
                   {filas.map(f => (
                     <tr key={f.clave + (f.maquina_id || '') + (f.nombre || '')} className={f.enSistema ? '' : 'an-dim'}>
                       <td><b>{f.equipo ? 'EQ' : f.clave}</b></td>
-                      <td>{f.enSistema ? f.nombre : <em>no existe en el tablero</em>}</td>
+                      <td>
+                        {f.crear
+                          ? <>{f.nombre} <em>· nueva</em></>
+                          : (f.enSistema ? f.nombre : <em>no existe en el tablero</em>)}
+                      </td>
                       <td>{f.personas}</td>
                       <td title={(f.funciones || []).map(x => `${x.nombre} ${x.personas}`).join(' · ')}>
                         {(f.funciones || []).length

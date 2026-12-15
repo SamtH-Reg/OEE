@@ -574,7 +574,15 @@ app.get('/api/asistencia', async (req, reply) => {
     } catch { detallePorLinea = {}; }
 
     const lineas = [...porLinea.values()]
-      .map((l) => ({ ...l, especie: especies[l.linea] || null, detalle: detallePorLinea[l.linea] || null }))
+      .map((l) => {
+        const det = detallePorLinea[l.linea] || null;
+        const porProd = new Map();
+        for (const f of (det || [])) {
+          if (f.producto) porProd.set(f.producto, (porProd.get(f.producto) || 0) + f.personas);
+        }
+        const producto = [...porProd.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+        return { ...l, especie: especies[l.linea] || null, producto, detalle: det };
+      })
       .sort((a, b) => a.linea.localeCompare(b.linea));
     // especie del día: la de la línea con más gente (para marcarla en las líneas armadas)
     const especie = lineas
@@ -657,7 +665,27 @@ app.put('/api/lineas/armado', async (req, reply) => {
 
   try {
     for (const f of filas) {
-      const id = Number(f?.linea_id);
+      let id = Number(f?.linea_id) || null;
+      if (!Number.isInteger(id) && f?.crear) {
+        // línea nueva por especie + producto: el tablero no tenía una para ese proceso
+        const c = f.crear || {};
+        const codigo = String(c.codigo || '').trim().toUpperCase().slice(0, 60);
+        const nombre = String(c.nombre || '').trim().slice(0, 90);
+        if (!codigo || !nombre) continue;
+        const ex = await q('select id from lineas where codigo = $1 limit 1', [codigo]);
+        if (ex.rowCount) {
+          id = ex.rows[0].id;
+        } else {
+          const espId = c.especie ? await idEspecieCat(c.especie) : null;
+          const prodId = await idProductoCat(c.producto);
+          const ord = (await q('select coalesce(max(orden), 0) + 1 as o from lineas')).rows[0].o;
+          const ins = await q(`insert into lineas (codigo, nombre, orden, activa, especie_id, producto_id, personas_afectadas)
+                               values ($1, $2, $3, true, $4, $5, 0) returning id`,
+            [codigo, nombre, Number(ord), espId, prodId]);
+          id = ins.rows[0].id;
+          hechas.push({ linea_id: id, nueva: true, nombre });
+        }
+      }
       if (!Number.isInteger(id)) continue;
       const personas = Math.max(0, Math.min(9999, Math.round(Number(f?.personas) || 0)));
       const r = await q('update lineas set personas_afectadas = $2 where id = $1 returning id', [id, personas]);
@@ -729,13 +757,6 @@ app.put('/api/lineas/armado', async (req, reply) => {
         const idPorCodigo = new Map(ups.rows.map((r) => [r.codigo, r.id]));
         const seccionIds = codigos.map((c) => idPorCodigo.get(c)).filter(Boolean);
 
-        // producto principal de la línea: el de la función con más gente
-        let prodPrincipal = null;
-        let mejorGente = -1;
-        lista.forEach((fn, i) => {
-          if (prodIds[i] && fn.personas > mejorGente) { mejorGente = fn.personas; prodPrincipal = prodIds[i]; }
-        });
-        if (prodPrincipal) await q('update lineas set producto_id = $2 where id = $1', [id, prodPrincipal]);
 
         // La línea queda armada con: eventualidades + tríos + equipos de empaque +
         // las secciones (funciones) en el orden de la asistencia.
@@ -795,8 +816,6 @@ app.put('/api/lineas/armado', async (req, reply) => {
       const id = await idEspecie(ini?.especie);
       if (!id) continue;
       especieProceso = id;
-      const idsT = (Array.isArray(ini?.lineas) ? ini.lineas : []).map(Number).filter(Number.isInteger);
-      if (idsT.length) await q('update lineas set especie_id = $1 where id = any($2::int[])', [id, idsT]);
     }
     if (!especieProceso && req.body?.especie) especieProceso = await idEspecie(req.body.especie);
     if (especieProceso) {
@@ -807,13 +826,25 @@ app.put('/api/lineas/armado', async (req, reply) => {
     // Cortes del proceso: el primero arranca en la primera hora de la asistencia y
     // cada tramo nuevo (cambio de proceso) abre otro corte con SUS líneas (las que
     // la asistencia marca en esa hora); los anteriores se cierran en esa hora.
-    const inicios = (Array.isArray(req.body?.inicios) ? req.body.inicios : [])
+    const iniciosRaw = (Array.isArray(req.body?.inicios) ? req.body.inicios : [])
       .map((x) => ({
         iso: new Date(typeof x === 'string' ? x : x?.iso).toISOString(),
-        lineas: Array.isArray(x?.lineas) ? x.lineas.map(Number).filter(Number.isInteger) : []
+        ids: Array.isArray(x?.lineas) ? x.lineas.map(Number).filter(Number.isInteger) : [],
+        codigos: Array.isArray(x?.lineas) ? x.lineas.filter((v) => typeof v === 'string' && v) : []
       }))
       .filter((x) => !Number.isNaN(new Date(x.iso).getTime()))
       .sort((a, b) => a.iso.localeCompare(b.iso));
+    // los códigos (líneas nuevas) se pasan a id
+    const todosCodigos = [...new Set(iniciosRaw.flatMap((x) => x.codigos))];
+    const idDeCodigo = new Map();
+    if (todosCodigos.length) {
+      const rr = await q('select id, codigo from lineas where codigo = any($1::text[])', [todosCodigos]);
+      for (const r of rr.rows) idDeCodigo.set(r.codigo, r.id);
+    }
+    const inicios = iniciosRaw.map((x) => ({
+      iso: x.iso,
+      lineas: [...x.ids, ...x.codigos.map((c) => idDeCodigo.get(c)).filter(Boolean)]
+    }));
 
     const lineasDeCorte = async (ids) => {
       if (!ids?.length) return [];
