@@ -208,17 +208,38 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     setGuardando(true);
     setError(null);
     try {
-      // cada tramo lleva SUS líneas: las que la asistencia marca a esa hora
-      const delTramo = (codes) => (codes || []).map(c => {
-        const f = lineasOk.find(x => x.clave === String(c).toUpperCase());
-        return f ? (f.linea_id || (f.crear ? f.crear.codigo : null)) : null;
-      }).filter(Boolean);
+      // Cada tramo lleva SUS líneas, con la especie/producto/operación de esa hora:
+      // un cambio de producto a media jornada usa (o crea) la línea de ese producto.
+      // conjunto de líneas activas por tramo: lo que marca cada tramo reemplaza a la
+      // línea anterior de esa misma clave (cambio de producto a media jornada)
+      const activas = new Map();
+      const iniciosEnvio = (datos?.inicios || []).map(i => {
+        const nuevos = [];
+        for (const c of (i.lineas || [])) {
+          const clave = String(c).toUpperCase();
+          const d = (i.detalle || []).find(x => String(x.linea).toUpperCase() === clave) || {};
+          const f = { clave, especie: d.especie || i.especie || null, producto: d.producto || null,
+                      operacion: d.operacion || null };
+          const enc = (f.especie && f.producto) ? lineaPara(f) : null;
+          if (enc) { activas.set(clave, enc.linea_id); continue; }
+          const dia = lineasOk.find(x => x.clave === clave);
+          if (dia && (dia.linea_id || dia.crear)) { activas.set(clave, dia.linea_id || dia.crear.codigo); continue; }
+          if (f.especie && f.producto) {
+            const esp = String(f.especie).toUpperCase();
+            const op = opCorta(f.operacion);
+            const codigo = `L${clave}-${slug(norm(esp))}-${slug(op)}`.slice(0, 60);
+            nuevos.push({ codigo, nombre: `LÍNEA ${clave} · ${esp} · ${op}`.slice(0, 90), especie: esp, producto: f.producto });
+            activas.set(clave, codigo);
+          }
+        }
+        return { iso: i.iso, especie: i.especie || null, lineas: [...activas.values()], nuevos };
+      });
       const r = await api.cargarArmado(
         lineasOk.map(f => ({ linea_id: f.linea_id, crear: f.crear || null, personas: f.personas,
                              funciones: f.funciones, detalle: f.detalle || null })),
         maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas })),
         true,         // las funciones quedan como equipos (secciones) de la línea
-        (datos?.inicios || []).map(i => ({ iso: i.iso, especie: i.especie || null, lineas: delTramo(i.lineas) })),
+        iniciosEnvio,
         datos?.especie || null
       );
       const ids = [...new Set((r?.lineas || []).map(x => x.linea_id).filter(Boolean))];

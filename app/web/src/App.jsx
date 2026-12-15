@@ -2095,6 +2095,7 @@ export default function App({ usuario, onSalir }) {
                   <div key={c.id} className="proc-terminado">
                     <button className="proc-corte terminado" onClick={() => abrirAjusteHoras(c)}
                             title="Editar las horas de un equipo de este proceso o agregar una detención">
+                      {c.nombre && <span className="pc-nombre">{c.nombre}</span>}
                       <b>{hhmm(c.desde)} – {hhmm(c.hasta)}</b>
                       <small>{fmtMin(c.minutos)} · terminado · tocar para editar</small>
                     </button>
@@ -2321,6 +2322,7 @@ export default function App({ usuario, onSalir }) {
                   <span>Cortes del proceso</span>
                   {monitor.cortes.map(c => (
                     <div className={`mon-corte ${c.hasta ? 'terminado' : 'abierto'}`} key={c.id}>
+                      {c.nombre && <div className="mc-nombre">{c.nombre}</div>}
                       <div className="mc-top">
                         <span className="mc-horas">
                           {hhmm(c.desde)} – {c.hasta ? hhmm(c.hasta) : 'ahora'}
@@ -2334,17 +2336,12 @@ export default function App({ usuario, onSalir }) {
                       </div>
                       <div className="mc-lineas">
                         {(() => {
-                          const combos = [];
-                          for (const l of (c.lineas || [])) {
-                            const lt = lineas.find(x => x.linea_id === l.linea_id) || {};
-                            const esp = [lt.especie, lt.producto].filter(Boolean).join(' · ');
-                            if (esp && !combos.includes(esp)) combos.push(esp);
-                          }
                           const nLineas = (c.lineas || []).length;
                           return (
                             <>
-                              <span className="mc-linea"><b>{nLineas} {nLineas === 1 ? 'línea' : 'líneas'}</b></span>
-                              {combos.map(x => <span className="mc-linea" key={x}><em>{x}</em></span>)}
+                              <span className="mc-linea">
+                                <b>{nLineas} {nLineas === 1 ? 'línea' : 'líneas'}</b>
+                              </span>
                               {!nLineas && <span className="mc-linea dim">sin proceso</span>}
                             </>
                           );

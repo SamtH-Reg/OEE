@@ -504,6 +504,7 @@ app.get('/api/asistencia', async (req, reply) => {
     try { especies = (await personasConEspecie(fecha)).especies || {}; } catch { especies = {}; }
     // detalle por línea del ÚLTIMO tramo: función + especie + producto + personas
     let detallePorLinea = {};
+    const tramoDetalle = {};
     try {
       let rd = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_detalle_op`,
         { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
@@ -522,6 +523,15 @@ app.get('/api/asistencia', async (req, reply) => {
           if (!porLineaTramo.has(k)) porLineaTramo.set(k, new Map());
           const m = porLineaTramo.get(k);
           m.set(t, (m.get(t) || 0) + (Number(x.personas) || 0));
+          // detalle por tramo (todas las líneas de esa hora)
+          const hh = String(x.tramo || '').slice(11, 16);
+          if (hh) {
+            if (!tramoDetalle[hh]) tramoDetalle[hh] = [];
+            if (!tramoDetalle[hh].some((z) => z.linea === k)) {
+              tramoDetalle[hh].push({ linea: k, especie: x.especie || null,
+                producto: x.producto || null, operacion: x.operacion || null });
+            }
+          }
         }
         const ultimo = {};
         for (const [k, m] of porLineaTramo) {
@@ -602,6 +612,10 @@ app.get('/api/asistencia', async (req, reply) => {
 
     // la hora de inicio del proceso es el primer tramo con gente (no el min() de la
     // asistencia, que puede ser una marcación aislada de madrugada)
+    // a cada tramo se le pega el detalle por línea de esa hora
+    for (const ini of inicios) {
+      ini.detalle = tramoDetalle[ini.hora] || null;
+    }
     const inicioReal = inicios.length ? inicios[0].iso : inicio;
     return { fecha, hoy, ultima, exacto, inicio: inicioReal, inicios, equipos, lineas, especie };
   } catch (e) {
@@ -895,6 +909,23 @@ app.put('/api/lineas/armado', async (req, reply) => {
       }))
       .filter((x) => !Number.isNaN(new Date(x.iso).getTime()))
       .sort((a, b) => a.iso.localeCompare(b.iso));
+    // líneas nuevas pedidas por tramo (proceso distinto dentro del mismo día)
+    for (const ini of iniciosRaw) {
+      for (const nv of (ini.nuevos || [])) {
+        const codigo = String(nv?.codigo || '').trim().toUpperCase().slice(0, 60);
+        const nombre = String(nv?.nombre || '').trim().slice(0, 90);
+        if (!codigo || !nombre) continue;
+        const ex = await q('select id from lineas where codigo = $1 limit 1', [codigo]);
+        if (!ex.rowCount) {
+          const espId = nv.especie ? await idEspecieCat(nv.especie) : null;
+          const prodId = await idProductoCat(nv.producto);
+          const ord = (await q('select coalesce(max(orden), 0) + 1 as o from lineas')).rows[0].o;
+          await q(`insert into lineas (codigo, nombre, orden, activa, especie_id, producto_id, personas_afectadas)
+                   values ($1, $2, $3, true, $4, $5, 0)`, [codigo, nombre, Number(ord), espId, prodId]);
+          hechas.push({ codigo, nueva: true, nombre });
+        }
+      }
+    }
     // los códigos (líneas nuevas) se pasan a id
     const todosCodigos = [...new Set(iniciosRaw.flatMap((x) => x.codigos))];
     const idDeCodigo = new Map();
@@ -910,9 +941,26 @@ app.put('/api/lineas/armado', async (req, reply) => {
     const lineasDeCorte = async (ids) => {
       if (!ids?.length) return [];
       const r = await q(`select l.id, l.nombre,
+                                (select e.nombre from especies e where e.id = l.especie_id) as especie,
+                                (select p.nombre from productos p where p.id = l.producto_id) as producto,
                                 (select count(*) from linea_maquinas lm where lm.linea_id = l.id)::int as maquinas
                            from lineas l where l.id = any($1::int[]) order by l.orden, l.nombre`, [ids]);
-      return r.rows.map((x) => ({ linea_id: x.id, nombre: x.nombre, maquinas: x.maquinas }));
+      return r.rows.map((x) => ({
+        linea_id: x.id, nombre: x.nombre, especie: x.especie || null,
+        producto: x.producto || null, maquinas: x.maquinas
+      }));
+    };
+    // nombre del proceso del corte: especie . producto de sus líneas
+    const nombreDeCorte = (lineasCorte) => {
+      const combos = [];
+      for (const x of lineasCorte) {
+        if (!x.especie || !x.producto) continue;
+        const c = `${x.especie} · ${x.producto}`;
+        if (!combos.includes(c)) combos.push(c);
+      }
+      if (combos.length) return combos.join(' + ').slice(0, 140);
+      const soloEsp = [...new Set(lineasCorte.map((x) => x.especie).filter(Boolean))];
+      return soloEsp.join(' + ').slice(0, 140) || null;
     };
 
     let cortes = 0;
@@ -923,27 +971,26 @@ app.put('/api/lineas/armado', async (req, reply) => {
       const base = turnoId ? (await q(`select * from turno_procesos where turno_id = $1
                                         order by desde asc limit 1`, [turnoId])).rows[0] : null;
       if (base) {
-        // cada corte lleva las líneas que siguen trabajando + las del tramo nuevo
-        const acumuladas = [];
-        const sumar = (ids) => { for (const x of (ids || [])) if (!acumuladas.includes(x)) acumuladas.push(x); };
-        sumar(inicios[0].lineas);
-        const l0 = await lineasDeCorte(acumuladas);
-        await q('update turno_procesos set desde = $2, lineas = $3 where id = $1',
-          [base.id, inicios[0].iso, JSON.stringify(l0.length ? l0 : (base.lineas || []))]);
+        // cada tramo trae su conjunto de líneas activas (ya reemplazadas por clave)
+        const l0 = await lineasDeCorte(inicios[0].lineas);
+        await q('update turno_procesos set desde = $2, lineas = $3, nombre = $4 where id = $1',
+          [base.id, inicios[0].iso, JSON.stringify(l0.length ? l0 : (base.lineas || [])), nombreDeCorte(l0)]);
         for (const ini of inicios.slice(1)) {
-          sumar(ini.lineas);
           const ya = await q('select id from turno_procesos where turno_id = $1 and desde = $2', [turnoId, ini.iso]);
-          const ls = await lineasDeCorte(acumuladas);
+          const ls = await lineasDeCorte(ini.lineas);
           if (ya.rowCount) {
-            if (ls.length) await q('update turno_procesos set lineas = $2 where id = $1', [ya.rows[0].id, JSON.stringify(ls)]);
+            if (ls.length) {
+              await q('update turno_procesos set lineas = $2, nombre = $3 where id = $1',
+                [ya.rows[0].id, JSON.stringify(ls), nombreDeCorte(ls)]);
+            }
             continue;
           }
           // primero se cierra el corte abierto (sólo puede haber uno abierto)
           await q(`update turno_procesos set hasta = $2
                     where turno_id = $1 and (hasta is null or hasta > $2) and desde < $2`, [turnoId, ini.iso]);
-          await q(`insert into turno_procesos (turno_id, receta_id, desde, hasta, lineas, usuario)
-                   values ($1, $2, $3, null, $4, 'asistencia')`,
-            [turnoId, base.receta_id, ini.iso, JSON.stringify(ls.length ? ls : (base.lineas || []))]);
+          await q(`insert into turno_procesos (turno_id, receta_id, desde, hasta, lineas, nombre, usuario)
+                   values ($1, $2, $3, null, $4, $5, 'asistencia')`,
+            [turnoId, base.receta_id, ini.iso, JSON.stringify(ls.length ? ls : (base.lineas || [])), nombreDeCorte(ls)]);
         }
         // cada corte termina donde empieza el siguiente; el último queda abierto
         await q(`update turno_procesos c
@@ -2072,7 +2119,7 @@ app.get('/api/monitor', async () => {
   // Cortes de proceso del turno: desde/hasta de cada configuración, con los
   // minutos que estuvo y los minutos perdidos dentro de ese período.
   const c = await q(`
-    select c.id, c.desde, c.hasta, c.lineas,
+    select c.id, c.desde, c.hasta, c.lineas, c.nombre,
            greatest(0, round(extract(epoch from (coalesce(c.hasta, now()) - c.desde)) / 60))::int as minutos,
            coalesce(u.perdidos, 0)::int as perdidos
       from turno_procesos c
