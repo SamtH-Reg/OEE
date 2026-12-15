@@ -712,10 +712,15 @@ app.put('/api/lineas/armado', async (req, reply) => {
         }
       }
       if (!Number.isInteger(id)) continue;
-      const personas = Math.max(0, Math.min(9999, Math.round(Number(f?.personas) || 0)));
+      // la dotación y las funciones de la línea son las de su tramo (detalle); si no
+      // viene detalle (listado pegado a mano) se usa el total de la línea del día
+      const detalle = (Array.isArray(f?.detalle) && f.detalle.length) ? f.detalle : null;
+      const personas = detalle
+        ? Math.max(0, Math.min(9999, Math.round(detalle.reduce((a, x) => a + (Number(x?.personas) || 0), 0))))
+        : Math.max(0, Math.min(9999, Math.round(Number(f?.personas) || 0)));
       const r = await q('update lineas set personas_afectadas = $2 where id = $1 returning id', [id, personas]);
       if (!r.rowCount) continue;
-      const funcs = Array.isArray(f?.funciones) ? f.funciones : null;
+      const funcs = detalle || (Array.isArray(f?.funciones) ? f.funciones : null);
       if (funcs) {
         const limpias = funcs
           .map((x, i) => ({ nombre: String(x?.nombre ?? '').trim().slice(0, 60),
