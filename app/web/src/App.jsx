@@ -2324,17 +2324,22 @@ export default function App({ usuario, onSalir }) {
                         </span>
                       </div>
                       <div className="mc-lineas">
-                        {(c.lineas || []).map(l => {
-                          const lt = lineas.find(x => x.linea_id === l.linea_id) || {};
-                          const esp = [lt.especie, lt.producto].filter(Boolean).join(' · ');
+                        {(() => {
+                          const combos = [];
+                          for (const l of (c.lineas || [])) {
+                            const lt = lineas.find(x => x.linea_id === l.linea_id) || {};
+                            const esp = [lt.especie, lt.producto].filter(Boolean).join(' · ');
+                            if (esp && !combos.includes(esp)) combos.push(esp);
+                          }
+                          const nLineas = (c.lineas || []).length;
                           return (
-                            <span className="mc-linea" key={String(l.linea_id)}>
-                              <b>{l.nombre}</b>
-                              {esp && <em>{esp}</em>}
-                            </span>
+                            <>
+                              <span className="mc-linea"><b>{nLineas} {nLineas === 1 ? 'línea' : 'líneas'}</b></span>
+                              {combos.map(x => <span className="mc-linea" key={x}><em>{x}</em></span>)}
+                              {!nLineas && <span className="mc-linea dim">sin proceso</span>}
+                            </>
                           );
-                        })}
-                        {!(c.lineas || []).length && <span className="mc-linea dim">sin proceso</span>}
+                        })()}
                       </div>
                     </div>
                   ))}
