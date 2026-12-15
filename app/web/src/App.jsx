@@ -792,11 +792,12 @@ export default function App({ usuario, onSalir }) {
           return { ...m, linea: l?.nombre || '', posicion: t.posicion, rama: t.rama || 1, detiene_linea: t.detiene_linea };
         })
         .filter(Boolean);
+      const primero = equipos.find(e => e.detiene_linea) || equipos[0];
       setAjustar({
         modo: 'equipo',
         corte,
         causa: (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion))?.id || '',
-        equipo_id: equipos[0]?.id || null,
+        sel: primero ? [primero.id] : [],
         desde: aInput(new Date(corte.desde)),
         hasta: aInput(new Date(corte.hasta)),
         linea_id: ids[0] ?? null,
@@ -812,12 +813,16 @@ export default function App({ usuario, onSalir }) {
     setAjustar({
       modo: 'equipo',
       causa: (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion))?.id || '',
-      equipo_id: cuello?.id || null,
+      sel: cuello ? [cuello.id] : [],
       desde: aInput(paradaMaq?.hora_inicio || new Date()),
       hasta: paradaMaq?.hora_fin ? aInput(paradaMaq.hora_fin) : '',
       linea_id: lineaActual?.linea_id || null
     });
   }
+  const marcarEquipo = (id) => setAjustar(a => ({
+    ...a,
+    sel: a.sel.includes(id) ? a.sel.filter(x => x !== id) : [...a.sel, id]
+  }));
   async function guardarAjusteHoras() {
     if (!ajustar) return;
     if (ajustar.modo === 'equipo') {
@@ -825,21 +830,34 @@ export default function App({ usuario, onSalir }) {
         const causaId = Number(ajustar.causa) ||
           (cat?.causas || []).find(c => /detenci[oó]n informada/i.test(c.descripcion))?.id;
         if (!causaId) throw new Error('elegí la causa de la parada');
-        const maq = (ajustar.equipos || maquinasLinea).find(m => m.id === ajustar.equipo_id);
-        const lineaDe = (trama.find(t => t.maquina_id === ajustar.equipo_id) || {}).linea_id
-          || lineaActual?.linea_id || null;
-        await api.crearParada({
-          maquina_id: ajustar.equipo_id,
-          codigo_causa_id: causaId,
-          hora_inicio: new Date(ajustar.desde).toISOString(),
-          hora_fin: ajustar.hasta ? new Date(ajustar.hasta).toISOString() : null,
-          linea_id: lineaDe,
-          comentario: ajustar.corte ? 'Horas informadas en el tablero (proceso terminado)' : 'Horas informadas en el tablero'
-        });
+        // la detención puede tocar varias secciones de la línea a la vez
+        const todos = ajustar.equipos || maquinasLinea;
+        const marcados = todos.filter(m => (ajustar.sel || []).includes(m.id));
+        if (!marcados.length) throw new Error('marcá al menos un equipo');
+        const horaInicio = new Date(ajustar.desde).toISOString();
+        const horaFin = ajustar.hasta ? new Date(ajustar.hasta).toISOString() : null;
+        const comentario = ajustar.corte ? 'Horas informadas en el tablero (proceso terminado)' : 'Horas informadas en el tablero';
+        for (const mq of marcados) {
+          const lineaDe = (trama.find(t => t.maquina_id === mq.id) || {}).linea_id
+            || lineaActual?.linea_id || null;
+          await api.crearParada({
+            maquina_id: mq.id,
+            codigo_causa_id: causaId,
+            hora_inicio: horaInicio,
+            hora_fin: horaFin,
+            linea_id: lineaDe,
+            comentario
+          });
+        }
         setAjustar(null);
         api.monitor().then(setMonitor).catch(() => {});
         await refrescar();
-        setToast({ titulo: 'Parada registrada', detalle: `${maq?.nombre_corto || 'equipo'} · ${ajustar.hasta ? 'cerrada' : 'en curso'}` });
+        setToast({
+          titulo: 'Parada registrada',
+          detalle: marcados.length === 1
+            ? `${marcados[0].nombre_corto} · ${ajustar.hasta ? 'cerrada' : 'en curso'}`
+            : `${marcados.length} equipos · ${ajustar.hasta ? 'cerrada' : 'en curso'}`
+        });
       } catch (e) {
         setError(e.message);
       }
@@ -2489,16 +2507,26 @@ export default function App({ usuario, onSalir }) {
               </select>
             </label>
             {ajustar.modo === 'equipo' && (
-              <label className="an-campo">Equipo
-                <select value={ajustar.equipo_id ?? ''}
-                        onChange={e => setAjustar({ ...ajustar, equipo_id: Number(e.target.value) })}>
-                  {(ajustar.equipos || maquinasLinea).map(m => (
-                    <option key={m.id} value={m.id}>
-                      {m.linea ? `${m.linea} · ` : ''}{m.nombre_corto}{m.detiene_linea ? ' · cuello' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="an-campo">
+                <span className="aj-eq-h">
+                  Equipos afectados <em>({ (ajustar.sel || []).length } marcados)</em>
+                </span>
+                <div className="aj-equipos">
+                  {(ajustar.equipos || maquinasLinea).map(m => {
+                    const on = (ajustar.sel || []).includes(m.id);
+                    return (
+                      <label key={m.id} className={`aj-eq ${on ? 'on' : ''}`}>
+                        <input type="checkbox" checked={on} onChange={() => marcarEquipo(m.id)} />
+                        <span>
+                          {m.linea && (ajustar.equipos || []).some(e => e.linea && e.linea !== m.linea)
+                            ? `${m.linea} · ` : ''}
+                          {m.nombre_corto}{m.detiene_linea ? ' · cuello' : ''}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
             )}
             <label className="an-campo">Desde
               <input type="datetime-local" value={ajustar.desde}

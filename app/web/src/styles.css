@@ -1295,6 +1295,15 @@ header{
 .proc-terminado .line-item.compacto.terminado .lname b{font-size:13.5px;font-weight:600;color:#334155}
 .proc-terminado .line-item.compacto.terminado .lname small{font-size:12px;margin-top:2px;color:#64748b}
 .aj-corte{font-size:12.5px;color:var(--muted);margin:0 0 6px;line-height:1.4}
+.aj-eq-h{font-size:13px;color:var(--muted);font-weight:600}
+.aj-eq-h em{font-style:normal;font-weight:500}
+.aj-equipos{display:flex;flex-direction:column;gap:2px;max-height:210px;overflow:auto;
+  border:1px solid var(--line2);border-radius:10px;padding:6px;background:#fff}
+.aj-eq{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;cursor:pointer;
+  font-size:13.5px;color:var(--ink)}
+.aj-eq:hover{background:var(--panel2)}
+.aj-eq.on{background:var(--accent-bg);font-weight:600}
+.aj-eq input{width:18px;height:18px;accent-color:var(--accent);flex:0 0 auto}
 
 /* aviso al activar una línea que reemplaza a otra en funcionamiento */
 .confirma-capa{
