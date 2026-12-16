@@ -3134,8 +3134,10 @@ app.patch('/api/turnos/:id/proceso', async (req, reply) => {
 });
 
 // La foto del corte abierto con especie, producto, máquinas y su nombre
-// (especie · producto). Si el armado del mismo proceso cambió (otra combinación
-// de líneas que la del corte abierto), cierra ese corte y abre uno nuevo.
+// (especie · producto). Una edición del armado (la asistencia se corrige durante
+// el turno) NO es un cambio de proceso: el corte del día sigue siendo el mismo
+// (08:00 → 16:00/17:00) y sólo se actualiza su foto. El cambio de proceso real lo
+// registran los tramos de la asistencia o un proceso (receta) distinto.
 async function completarCorteAbierto(turnoId) {
   const t = await q('select proceso_id from turnos where id = $1', [turnoId]);
   const procId = t.rows[0]?.proceso_id ?? null;
@@ -3144,20 +3146,9 @@ async function completarCorteAbierto(turnoId) {
                        where receta_id = $1 and tipo = 'linea' order by orden`, [procId]);
   const idsAhora = et.rows.map((r) => Number(r.linea_id)).filter(Number.isInteger);
   if (!idsAhora.length) return;
-  const cr = await q(`select id, receta_id, lineas from turno_procesos
+  const cr = await q(`select id from turno_procesos
                        where turno_id = $1 and hasta is null order by desde desc limit 1`, [turnoId]);
-  let idCorte = null;
-  if (cr.rowCount) {
-    const idsCorte = (cr.rows[0].lineas || []).map((x) => Number(x?.linea_id)).filter(Number.isInteger);
-    // receta_id es bigint (vuelve como texto) y turnos.proceso_id es integer: comparar como número
-    const mismaFoto = Number(cr.rows[0].receta_id) === Number(procId) && idsCorte.length === idsAhora.length
-      && idsCorte.every((v, i) => v === idsAhora[i]);
-    if (mismaFoto) {
-      idCorte = cr.rows[0].id;
-    } else {
-      await q('update turno_procesos set hasta = now() where id = $1', [cr.rows[0].id]);
-    }
-  }
+  let idCorte = cr.rowCount ? cr.rows[0].id : null;
   if (!idCorte) {
     const ins = await q(`insert into turno_procesos (turno_id, receta_id, desde, lineas, usuario)
                          values ($1, $2, now(), '[]'::jsonb, 'armado') returning id`, [turnoId, procId]);

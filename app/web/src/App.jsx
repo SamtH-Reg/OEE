@@ -621,18 +621,19 @@ export default function App({ usuario, onSalir }) {
   async function aplicarArmado(ids, inicio, novedades, fin) {
     setArmado(false);
     const iguales = ids.length === idsTurno.length && ids.every(id => idsTurno.includes(id));
-    let primerCorte = false;
+    let unSoloCorte = false;
     if (!iguales) {
-      // ¿el turno todavía no tiene cortes? (armado inicial del día)
-      try { const m = await api.monitor(); primerCorte = !(m?.cortes || []).length; } catch { primerCorte = false; }
+      // ¿el turno tiene un solo corte (el del día)? Las ediciones de la asistencia
+      // no son cambio de proceso: el corte sigue siendo el mismo.
+      try { const m = await api.monitor(); unSoloCorte = (m?.cortes || []).length <= 1; } catch { unSoloCorte = false; }
       const ok = await guardarTurnoCon(ids);
       if (!ok) return;
     }
-    // La hora de inicio del proceso sale de la asistencia (no la hora del clic),
-    // pero sólo al abrir el primer corte del turno: si ya había cortes, el armado
-    // nuevo (otra combinación de líneas) empieza a la hora en que se cambia.
+    // La hora de inicio del proceso sale de la asistencia (P. Inicio), no la hora
+    // del clic; se aplica cuando el día tiene un solo corte (los tramos reales ya
+    // quedaron con su hora en el servidor).
     let desde = null;
-    if (inicio && (iguales || primerCorte)) {
+    if (inicio && (iguales || unSoloCorte)) {
       try { await api.ajustarCorte({ desde: inicio }); desde = inicio; } catch { /* queda la hora actual */ }
     }
     // P. Término de la asistencia: si ya llegó esa hora, el corte se cierra ahí
