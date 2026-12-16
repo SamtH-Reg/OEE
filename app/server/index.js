@@ -771,25 +771,6 @@ app.put('/api/lineas/armado', async (req, reply) => {
         const area = primera?.area_id || 1;
         const nomLinea = (await q('select nombre from lineas where id = $1', [id])).rows[0]?.nombre || `Línea ${id}`;
 
-        // En EMPAQUE las funciones que no son equipo (EMPAQUE 1, EMPAQUE 2…) no son
-        // del flujo lineal: van a una línea aparte, "EMPAQUE · SALAS".
-        let idDestino = id;
-        let nomDestino = nomLinea;
-        if (/^EMPAQUE\b/i.test(nomLinea)) {
-          const ex = await q(`select id, nombre from lineas where codigo = 'EMPAQUE-SALAS' limit 1`);
-          if (ex.rowCount) {
-            idDestino = ex.rows[0].id;
-            nomDestino = ex.rows[0].nombre;
-          } else {
-            const ord = (await q('select coalesce(max(orden), 0) + 1 as o from lineas')).rows[0].o;
-            const ins = await q(`insert into lineas (codigo, nombre, orden, activa, personas_afectadas)
-                                 values ('EMPAQUE-SALAS', 'EMPAQUE · SALAS', $1, true, 0) returning id, nombre`,
-              [Number(ord)]);
-            idDestino = ins.rows[0].id;
-            nomDestino = ins.rows[0].nombre;
-          }
-        }
-
         const seccionIds = [];
         if (lista.length) {
           const veces = new Map();
@@ -802,9 +783,9 @@ app.put('/api/lineas/armado', async (req, reply) => {
           const prodIds = [];
           for (const fn of lista) {
             const repetida = veces.get(fn.nombre) > 1;
-            codigos.push((`SEC-${idDestino}-${slug(fn.nombre)}` + (fn.especie ? `-${slug(fn.especie)}` : '')
+            codigos.push((`SEC-${id}-${slug(fn.nombre)}` + (fn.especie ? `-${slug(fn.especie)}` : '')
               + (fn.producto ? `-${slug(fn.producto)}` : '')).slice(0, 40));
-            nombres.push(`${fn.nombre} · ${nomDestino} · ${fn.especie || 'sin especie'} · ${fn.producto || 'sin producto'}`.slice(0, 120));
+            nombres.push(`${fn.nombre} · ${nomLinea} · ${fn.especie || 'sin especie'} · ${fn.producto || 'sin producto'}`.slice(0, 120));
             cortos.push((repetida && fn.producto ? `${fn.nombre} · ${fn.producto}` : fn.nombre).slice(0, 40));
             gentes.push(fn.personas);
             espIds.push(await buscarEspecie(fn.especie));
@@ -855,11 +836,7 @@ app.put('/api/lineas/armado', async (req, reply) => {
              finales.map((_, i) => i === finales.length - 1)]);
         };
 
-        await rearmar(id, idDestino === id ? seccionIds : []);
-        if (idDestino !== id) {
-          await rearmar(idDestino, seccionIds);
-          hechas.push({ linea_id: idDestino, personas: lista.reduce((a, x) => a + x.personas, 0) });
-        }
+        await rearmar(id, seccionIds);
       }
 
       hechas.push({ linea_id: id, personas });
@@ -3146,11 +3123,41 @@ app.patch('/api/turnos/:id/proceso', async (req, reply) => {
     // corte de proceso: cierra el período anterior y abre el nuevo con su foto
     await q('select fn_registrar_proceso_turno($1, $2, $3)',
       [req.params.id, b.proceso_id ?? null, b.usuario ?? null]);
+    await completarCorteAbierto(req.params.id);
     return r.rows[0];
   } catch (e) {
     return reply.code(400).send({ error: e.message });
   }
 });
+
+// La foto del corte abierto con especie, producto, máquinas y su nombre
+// (especie · producto): fn_registrar_proceso_turno la crea sólo con id y nombre.
+async function completarCorteAbierto(turnoId) {
+  const cr = await q(`select id, lineas from turno_procesos
+                       where turno_id = $1 and hasta is null order by desde desc limit 1`, [turnoId]);
+  if (!cr.rowCount) return;
+  const ids = (cr.rows[0].lineas || []).map((x) => Number(x?.linea_id)).filter(Number.isInteger);
+  if (!ids.length) return;
+  const r = await q(`select l.id, l.nombre,
+                            (select e.nombre from especies e where e.id = l.especie_id) as especie,
+                            (select p.nombre from productos p where p.id = l.producto_id) as producto,
+                            (select count(*) from linea_maquinas lm where lm.linea_id = l.id)::int as maquinas
+                       from lineas l where l.id = any($1::int[])
+                      order by array_position($1::int[], l.id)`, [ids]);
+  if (!r.rowCount) return;
+  const ls = r.rows.map((x) => ({ linea_id: x.id, nombre: x.nombre, especie: x.especie || null,
+                                  producto: x.producto || null, maquinas: x.maquinas }));
+  const combos = [];
+  for (const x of ls) {
+    if (!x.especie || !x.producto) continue;
+    const c = `${x.especie} · ${x.producto}`;
+    if (!combos.includes(c)) combos.push(c);
+  }
+  const soloEsp = [...new Set(ls.map((x) => x.especie).filter(Boolean))];
+  const nombre = combos.join(' + ').slice(0, 140) || soloEsp.join(' + ').slice(0, 140) || null;
+  await q('update turno_procesos set lineas = $2, nombre = $3 where id = $1',
+    [cr.rows[0].id, JSON.stringify(ls), nombre]);
+}
 
 // ---------------- datos de demostración ----------------
 app.get('/api/demo', async () => {

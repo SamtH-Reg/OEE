@@ -88,39 +88,36 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
   const slug = (t) => norm(t).replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const opCorta = (op) => (/MECANIZAD/i.test(norm(op)) ? 'MECANIZADA' : 'MANUAL');
 
-  // El empaque es la única línea que ya existe en el tablero con sus equipos
-  // propios (túnel, loteadoras): no se crea una nueva.
-  function lineaEmpaque() {
-    return lineas.find(l => /^EMPAQUE\b/.test(norm(l.nombre))) || null;
-  }
-
   // arma la tabla que se muestra: cada línea de la asistencia del día da una línea
   // NUEVA del tablero con su clave, especie y operación (LÍNEA A · MERLUZA DE COLA ·
   // MANUAL). No se buscan líneas de armados anteriores ni se calzan por
-  // especie/producto: manda la asistencia del día.
+  // especie/producto: manda la asistencia del día. EMPAQUE también sale de la
+  // asistencia: línea "EMPAQUE" con sus secciones (EMPAQUE 1, EMPAQUE 2…), sin
+  // equipos de días anteriores (túnel, loteadoras).
   function cruzar(filasAsis) {
     return filasAsis.map(f => {
       const clave = String(f.clave || f.linea || '').trim().toUpperCase();
       const esp = String(f.especie || '').trim().toUpperCase();
       const prod = String(f.producto || '').trim().toUpperCase();
       const op = opCorta(f.operacion);
-      const emp = clave === 'EMPAQUE' ? lineaEmpaque() : null;
-      const crear = (!emp && esp && prod)
+      const crear = (esp && prod)
         ? {
             codigo: `L${clave}-${slug(esp)}-${slug(op)}`.slice(0, 60),
             nombre: `LÍNEA ${clave} · ${esp} · ${op}`.slice(0, 90),
             especie: esp,
             producto: prod
           }
-        : null;
+        : (clave === 'EMPAQUE'
+            ? { codigo: 'EMPAQUE', nombre: 'EMPAQUE', especie: null, producto: null }
+            : null);
       return {
         ...f,
         clave,
-        nombre: emp ? emp.nombre : (crear ? crear.nombre : `Línea ${clave}`),
-        linea_id: emp ? emp.linea_id : null,
+        nombre: crear ? crear.nombre : `Línea ${clave}`,
+        linea_id: null,
         crear,
         maquina_id: null,
-        enSistema: !!emp || !!crear
+        enSistema: !!crear
       };
     });
   }

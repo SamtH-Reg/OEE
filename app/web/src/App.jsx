@@ -223,7 +223,8 @@ export default function App({ usuario, onSalir }) {
   const esAdmin = nivel >= 3;
 
   const [ajustes, setAjustes] = useState(false);        // true | 'archivados'
-  const [confirmarArchivo, setConfirmarArchivo] = useState(null);  // {id, nombre}
+  const [confirmarArchivo, setConfirmarArchivo] = useState(null);  // {id, nombre}
+
   const [timeline, setTimeline] = useState(false);                 // panel de paradas
   const [confirmarRecarga, setConfirmarRecarga] = useState(false);
   const [general, setGeneral] = useState(null);   // detención general {causa, desde, hasta, comentario}
@@ -586,8 +587,16 @@ export default function App({ usuario, onSalir }) {
       let id = procesoId;
       if (!id) {
         // sin armado visible: el proceso del turno se nombra con las líneas elegidas
+        // (si son líneas recién creadas por el armado, la lista en memoria no las tiene)
+        let ls = lineas;
+        if (seleccion.some(lid => !lineas.find(l => l.linea_id === lid))) {
+          try {
+            const fresca = await api.lineas();
+            if (fresca?.lineas?.length) ls = fresca.lineas;
+          } catch { /* queda la lista en memoria */ }
+        }
         const nombre = seleccion
-          .map(lid => lineas.find(l => l.linea_id === lid)?.nombre || '')
+          .map(lid => ls.find(l => l.linea_id === lid)?.nombre || '')
           .filter(Boolean).join(' + ').slice(0, 60) || 'Proceso del turno';
         const r = await api.crearReceta({ nombre });
         id = r.id;
