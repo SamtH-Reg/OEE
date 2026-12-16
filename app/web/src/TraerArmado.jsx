@@ -85,52 +85,27 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     return m;
   }, [lineas]);
 
-  // La línea del tablero se elige por ESPECIE + PRODUCTO + OPERACIÓN (lo que se está
-  // haciendo). Si no hay una línea para ese proceso se crea una nueva con el mismo
-  // formato que las demás: "LÍNEA C · REINETA · MANUAL".
   const slug = (t) => norm(t).replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const opCorta = (op) => (/MECANIZAD/i.test(norm(op)) ? 'MECANIZADA' : 'MANUAL');
 
-  function lineaPara(f) {
-    const clave = String(f.clave || f.linea || '').trim().toUpperCase();
-    if (clave === 'EMPAQUE') {
-      return lineas.find(l => /^EMPAQUE\b/.test(norm(l.nombre))) || null;
-    }
-    const esp = norm(f.especie);
-    const prod = norm(f.producto);
-    if (!esp || !prod) return null;
-    const opMecanizada = /MECANIZAD/.test(norm(f.operacion));
-    const esMec = (l) => /MECANIZAD/i.test(norm(l.nombre));
-    const candidatas = lineas.filter(l => {
-      const le = norm(l.especie);
-      if (!le) return false;
-      if (!(le === esp || le.includes(esp) || esp.includes(le))) return false;
-      if ((opMecanizada ? esMec(l) : !esMec(l)) === false) return false;
-      const lp = norm(l.producto);
-      if (lp) {
-        return lp === prod || lp.startsWith(prod) || prod.startsWith(lp)
-          || lp.includes(prod) || prod.includes(lp);
-      }
-      // sin producto cargado: si el nombre menciona otro producto, no calza
-      // (LÍNEA 1 · COJINOBA MOTEADA · HGT no sirve para FILETE)
-      const nombreL = norm(l.nombre);
-      const menciona = ['FILETE', 'HGT', 'HG', 'PORCIONES'].find(w => nombreL.includes(w));
-      if (!menciona) return true;
-      const palabraProd = prod.split(/[\s(]+/)[0] || '';
-      return palabraProd.startsWith(menciona) || menciona.startsWith(palabraProd);
-    });
-    return candidatas.find(l => claveDeLinea(l.nombre) === clave) || null;
+  // El empaque es la única línea que ya existe en el tablero con sus equipos
+  // propios (túnel, loteadoras): no se crea una nueva.
+  function lineaEmpaque() {
+    return lineas.find(l => /^EMPAQUE\b/.test(norm(l.nombre))) || null;
   }
 
-  // arma la tabla que se muestra: asistencia -> línea (o equipo) del tablero
+  // arma la tabla que se muestra: cada línea de la asistencia del día da una línea
+  // NUEVA del tablero con su clave, especie y operación (LÍNEA A · MERLUZA DE COLA ·
+  // MANUAL). No se buscan líneas de armados anteriores ni se calzan por
+  // especie/producto: manda la asistencia del día.
   function cruzar(filasAsis) {
     return filasAsis.map(f => {
       const clave = String(f.clave || f.linea || '').trim().toUpperCase();
-      const encaja = lineaPara(f);
       const esp = String(f.especie || '').trim().toUpperCase();
       const prod = String(f.producto || '').trim().toUpperCase();
       const op = opCorta(f.operacion);
-      const crear = (!encaja && clave !== 'EMPAQUE' && esp && prod)
+      const emp = clave === 'EMPAQUE' ? lineaEmpaque() : null;
+      const crear = (!emp && esp && prod)
         ? {
             codigo: `L${clave}-${slug(esp)}-${slug(op)}`.slice(0, 60),
             nombre: `LÍNEA ${clave} · ${esp} · ${op}`.slice(0, 90),
@@ -141,11 +116,11 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
       return {
         ...f,
         clave,
-        nombre: encaja ? encaja.nombre : (crear ? crear.nombre : `Línea ${clave}`),
-        linea_id: encaja ? encaja.linea_id : null,
+        nombre: emp ? emp.nombre : (crear ? crear.nombre : `Línea ${clave}`),
+        linea_id: emp ? emp.linea_id : null,
         crear,
         maquina_id: null,
-        enSistema: !!encaja || !!crear
+        enSistema: !!emp || !!crear
       };
     });
   }
@@ -217,10 +192,10 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
           const d = (i.detalle || []).find(x => String(x.linea).toUpperCase() === clave) || {};
           const f = { clave, especie: d.especie || i.especie || null, producto: d.producto || null,
                       operacion: d.operacion || null };
-          const enc = (f.especie && f.producto) ? lineaPara(f) : null;
-          if (enc) { activas.set(clave, enc.linea_id); continue; }
+          // empaque va con su id; el resto son las líneas nuevas del día por código
           const dia = lineasOk.find(x => x.clave === clave);
-          if (dia && (dia.linea_id || dia.crear)) { activas.set(clave, dia.linea_id || dia.crear.codigo); continue; }
+          if (dia?.linea_id) { activas.set(clave, dia.linea_id); continue; }
+          if (dia?.crear) { activas.set(clave, dia.crear.codigo); continue; }
           if (f.especie && f.producto) {
             const esp = String(f.especie).toUpperCase();
             const op = opCorta(f.operacion);

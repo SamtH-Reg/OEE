@@ -2806,7 +2806,7 @@ app.get('/api/analisis', async (req) => {
               coalesce(sum((extract(epoch from (coalesce(hora_fin, now()) - hora_inicio)) / 3600.0) * personas), 0)::numeric(12,1) as hh,
               coalesce(max(personas), 0)::int as personas
          from detenciones_generales
-        where hora_inicio >= $1 and hora_inicio < $2`, params),
+        where hora_inicio >= $1 and hora_inicio < $2`, params.slice(0, 2)),
     q(`select to_char(p.hora_inicio at time zone 'America/Punta_Arenas', 'YYYY-MM') as mes,
               count(*) filter (where not cc.es_planificada and not cc.fuera_servicio)::int as paradas,
               coalesce(sum(${min}) filter (where not cc.es_planificada and not cc.fuera_servicio), 0)::int as minutos,
