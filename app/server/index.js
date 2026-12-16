@@ -3131,19 +3131,41 @@ app.patch('/api/turnos/:id/proceso', async (req, reply) => {
 });
 
 // La foto del corte abierto con especie, producto, máquinas y su nombre
-// (especie · producto): fn_registrar_proceso_turno la crea sólo con id y nombre.
+// (especie · producto). Si el armado del mismo proceso cambió (otra combinación
+// de líneas que la del corte abierto), cierra ese corte y abre uno nuevo.
 async function completarCorteAbierto(turnoId) {
-  const cr = await q(`select id, lineas from turno_procesos
+  const t = await q('select proceso_id from turnos where id = $1', [turnoId]);
+  const procId = t.rows[0]?.proceso_id ?? null;
+  if (!procId) return;
+  const et = await q(`select linea_id from receta_etapas
+                       where receta_id = $1 and tipo = 'linea' order by orden`, [procId]);
+  const idsAhora = et.rows.map((r) => Number(r.linea_id)).filter(Number.isInteger);
+  if (!idsAhora.length) return;
+  const cr = await q(`select id, receta_id, lineas from turno_procesos
                        where turno_id = $1 and hasta is null order by desde desc limit 1`, [turnoId]);
-  if (!cr.rowCount) return;
-  const ids = (cr.rows[0].lineas || []).map((x) => Number(x?.linea_id)).filter(Number.isInteger);
-  if (!ids.length) return;
+  let idCorte = null;
+  if (cr.rowCount) {
+    const idsCorte = (cr.rows[0].lineas || []).map((x) => Number(x?.linea_id)).filter(Number.isInteger);
+    // receta_id es bigint (vuelve como texto) y turnos.proceso_id es integer: comparar como número
+    const mismaFoto = Number(cr.rows[0].receta_id) === Number(procId) && idsCorte.length === idsAhora.length
+      && idsCorte.every((v, i) => v === idsAhora[i]);
+    if (mismaFoto) {
+      idCorte = cr.rows[0].id;
+    } else {
+      await q('update turno_procesos set hasta = now() where id = $1', [cr.rows[0].id]);
+    }
+  }
+  if (!idCorte) {
+    const ins = await q(`insert into turno_procesos (turno_id, receta_id, desde, lineas, usuario)
+                         values ($1, $2, now(), '[]'::jsonb, 'armado') returning id`, [turnoId, procId]);
+    idCorte = ins.rows[0].id;
+  }
   const r = await q(`select l.id, l.nombre,
                             (select e.nombre from especies e where e.id = l.especie_id) as especie,
                             (select p.nombre from productos p where p.id = l.producto_id) as producto,
                             (select count(*) from linea_maquinas lm where lm.linea_id = l.id)::int as maquinas
                        from lineas l where l.id = any($1::int[])
-                      order by array_position($1::int[], l.id)`, [ids]);
+                      order by array_position($1::int[], l.id)`, [idsAhora]);
   if (!r.rowCount) return;
   const ls = r.rows.map((x) => ({ linea_id: x.id, nombre: x.nombre, especie: x.especie || null,
                                   producto: x.producto || null, maquinas: x.maquinas }));
@@ -3156,7 +3178,7 @@ async function completarCorteAbierto(turnoId) {
   const soloEsp = [...new Set(ls.map((x) => x.especie).filter(Boolean))];
   const nombre = combos.join(' + ').slice(0, 140) || soloEsp.join(' + ').slice(0, 140) || null;
   await q('update turno_procesos set lineas = $2, nombre = $3 where id = $1',
-    [cr.rows[0].id, JSON.stringify(ls), nombre]);
+    [idCorte, JSON.stringify(ls), nombre]);
 }
 
 // ---------------- datos de demostración ----------------

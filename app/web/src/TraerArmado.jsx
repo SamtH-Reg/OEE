@@ -107,8 +107,8 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
             especie: esp,
             producto: prod
           }
-        : (clave === 'EMPAQUE'
-            ? { codigo: 'EMPAQUE', nombre: 'EMPAQUE', especie: null, producto: null }
+        : ((clave === 'EMPAQUE' || clave === 'SUBPRODUCTO')
+            ? { codigo: clave, nombre: clave, especie: null, producto: null }
             : null);
       return {
         ...f,
@@ -135,8 +135,8 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
       if (!d.lineas.length) { setFilas([]); return; }
       // las líneas sin especie son servicios (MPRIMA, SERVICIOS, SUBPRODUCTO): no entran
       const cruzadas = cruzar(d.lineas);
-      // fuera los servicios (servicios, materia prima, subproducto): no son producción
-      const SERVICIOS = new Set(['MPRIMA', 'SERVICIOS', 'SUBPRODUCTO']);
+      // fuera los servicios (servicios, materia prima): no son producción
+      const SERVICIOS = new Set(['MPRIMA', 'SERVICIOS']);
       const deLineas = cruzadas.filter(f => f.enSistema && !SERVICIOS.has(f.clave));
       // las máquinas de empaque vienen mapeadas a funciones de la asistencia
       setFilas([...deLineas, ...(d.equipos || []).map(e => ({
@@ -246,8 +246,16 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     const delta = (Number(f.personas) || 0) - (Number(l.personas_afectadas) || 0);
     return delta ? { clave: f.clave, nombre: f.nombre, delta } : null;
   }).filter(Boolean);
+  // Líneas armadas en el turno que ya no vienen en la asistencia de hoy.
+  for (const lid of (armadas || [])) {
+    const enAsis = lineasOk.some(f => { const l = lineaDe(f); return l && l.linea_id === lid; });
+    if (enAsis) continue;
+    const l = lineas.find(x => x.linea_id === lid);
+    if (l) novedades.push({ clave: 'sale-' + lid, nombre: l.nombre, delta: -(Number(l.personas_afectadas) || 0), sale: true });
+  }
   const textoNovedad = (n) => {
     const abs = Math.abs(n.delta);
+    if (n.sale) return `sale ${n.nombre} (−${abs} ${abs === 1 ? 'persona' : 'personas'})`;
     return `${String(n.nombre || '').split(' · ')[0]} ${n.delta > 0 ? '+' : '−'}${abs} ${abs === 1 ? 'persona' : 'personas'}`;
   };
 

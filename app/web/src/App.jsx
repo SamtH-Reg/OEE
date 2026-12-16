@@ -621,24 +621,30 @@ export default function App({ usuario, onSalir }) {
   async function aplicarArmado(ids, inicio, novedades) {
     setArmado(false);
     const iguales = ids.length === idsTurno.length && ids.every(id => idsTurno.includes(id));
+    let primerCorte = false;
     if (!iguales) {
+      // ¿el turno todavía no tiene cortes? (armado inicial del día)
+      try { const m = await api.monitor(); primerCorte = !(m?.cortes || []).length; } catch { primerCorte = false; }
       const ok = await guardarTurnoCon(ids);
       if (!ok) return;
     }
-    // La hora de inicio del proceso sale de la asistencia (no la hora del clic).
+    // La hora de inicio del proceso sale de la asistencia (no la hora del clic),
+    // pero sólo al abrir el primer corte del turno: si ya había cortes, el armado
+    // nuevo (otra combinación de líneas) empieza a la hora en que se cambia.
     let desde = null;
-    if (inicio) {
+    if (inicio && (iguales || primerCorte)) {
       try { await api.ajustarCorte({ desde: inicio }); desde = inicio; } catch { /* queda la hora actual */ }
     }
     await refrescar();
     const hora = desde ? new Date(desde).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : null;
-    // Si la asistencia se actualizó durante el turno y entró (o salió) gente,
-    // se avisa línea por línea: "LÍNEA A +1 persona".
+    // Si la asistencia se actualizó durante el turno (entra/sale gente o cambia
+    // una línea), se avisa: "LÍNEA A +1 persona" / "sale LÍNEA 1 (−19 personas)".
     if (novedades?.length) {
       const det = novedades.map(n => {
         const corto = String(n.nombre || '').split(' · ')[0];
         const abs = Math.abs(n.delta);
-        return `${corto} ${n.delta > 0 ? '+' : '−'}${abs} ${abs === 1 ? 'persona' : 'personas'}`;
+        const g = abs === 1 ? 'persona' : 'personas';
+        return n.sale ? `sale ${corto} (−${abs} ${g})` : `${corto} ${n.delta > 0 ? '+' : '−'}${abs} ${g}`;
       }).join(' · ');
       setToast({ titulo: 'Asistencia actualizada', detalle: det });
     } else {
