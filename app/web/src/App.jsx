@@ -2375,41 +2375,6 @@ export default function App({ usuario, onSalir }) {
                 </div>
               </div>
 
-              {(monitor?.cortes || []).length > 0 && (
-                <div className="mon-card mon-cortes">
-                  <span>Cortes del proceso</span>
-                  {monitor.cortes.map(c => (
-                    <div className={`mon-corte ${c.hasta ? 'terminado' : 'abierto'}`} key={c.id}>
-                      {c.nombre && <div className="mc-nombre">{c.nombre}</div>}
-                      <div className="mc-top">
-                        <span className="mc-horas">
-                          {hhmm(c.desde)} – {c.hasta ? hhmm(c.hasta) : 'ahora'}
-                        </span>
-                        <span className="mc-min">
-                          {fmtMin(c.minutos)} · {c.hasta ? 'terminado' : 'en curso'}
-                        </span>
-                        <span className="mc-perd">
-                          {c.perdidos > 0 ? `${fmtMin(c.perdidos)} perdidos` : 'sin paradas'}
-                        </span>
-                      </div>
-                      <div className="mc-lineas">
-                        {(() => {
-                          const nLineas = (c.lineas || []).length;
-                          return (
-                            <>
-                              <span className="mc-linea">
-                                <b>{nLineas} {nLineas === 1 ? 'línea' : 'líneas'}</b>
-                              </span>
-                              {!nLineas && <span className="mc-linea dim">sin proceso</span>}
-                            </>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
               <div className="mon-pie">
                 Actualizado {monitor?.ahora
                   ? new Date(monitor.ahora).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })

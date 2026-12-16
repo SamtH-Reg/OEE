@@ -107,8 +107,8 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
             especie: esp,
             producto: prod
           }
-        : (clave === 'EMPAQUE'
-            ? { codigo: 'EMPAQUE', nombre: 'EMPAQUE', especie: null, producto: null }
+        : ((clave === 'EMPAQUE' || clave === 'SUBPRODUCTO')
+            ? { codigo: clave, nombre: clave, especie: null, producto: null }
             : null);
       return {
         ...f,
@@ -135,8 +135,8 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
       if (!d.lineas.length) { setFilas([]); return; }
       // las líneas sin especie son servicios (MPRIMA, SERVICIOS, SUBPRODUCTO): no entran
       const cruzadas = cruzar(d.lineas);
-      // fuera los servicios (servicios, materia prima, subproducto): no son producción
-      const SERVICIOS = new Set(['MPRIMA', 'SERVICIOS', 'SUBPRODUCTO']);
+      // fuera los servicios (servicios, materia prima): no son producción
+      const SERVICIOS = new Set(['MPRIMA', 'SERVICIOS']);
       const deLineas = cruzadas.filter(f => f.enSistema && !SERVICIOS.has(f.clave));
       // las máquinas de empaque vienen mapeadas a funciones de la asistencia
       setFilas([...deLineas, ...(d.equipos || []).map(e => ({
