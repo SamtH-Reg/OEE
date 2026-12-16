@@ -618,7 +618,7 @@ export default function App({ usuario, onSalir }) {
   // Después de cargar la asistencia: esas líneas quedan armadas en el turno.
   // Si son las mismas que ya están armadas, no se toca el proceso: sólo cambia la
   // dotación (así traer la asistencia no abre un corte nuevo).
-  async function aplicarArmado(ids, inicio, novedades) {
+  async function aplicarArmado(ids, inicio, novedades, fin) {
     setArmado(false);
     const iguales = ids.length === idsTurno.length && ids.every(id => idsTurno.includes(id));
     let primerCorte = false;
@@ -634,6 +634,14 @@ export default function App({ usuario, onSalir }) {
     let desde = null;
     if (inicio && (iguales || primerCorte)) {
       try { await api.ajustarCorte({ desde: inicio }); desde = inicio; } catch { /* queda la hora actual */ }
+    }
+    // P. Término de la asistencia: si ya llegó esa hora, el corte se cierra ahí
+    // (si es futura, el proceso sigue en curso y no se toca).
+    if (fin) {
+      const f = new Date(fin);
+      if (!Number.isNaN(f.getTime()) && f.getTime() <= Date.now()) {
+        try { await api.ajustarCorte({ hasta: fin }); } catch { /* queda en curso */ }
+      }
     }
     await refrescar();
     const hora = desde ? new Date(desde).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : null;

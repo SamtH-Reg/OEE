@@ -617,7 +617,10 @@ app.get('/api/asistencia', async (req, reply) => {
       ini.detalle = tramoDetalle[ini.hora] || null;
     }
     const inicioReal = inicios.length ? inicios[0].iso : inicio;
-    return { fecha, hoy, ultima, exacto, inicio: inicioReal, inicios, equipos, lineas, especie };
+    // hora de término que informa la asistencia (P. Término): con eso se cierra el
+    // corte cuando el proceso ya terminó (si todavía no llegó, no se toca)
+    const fin = await finAsistencia(fecha);
+    return { fecha, hoy, ultima, exacto, inicio: inicioReal, fin, inicios, equipos, lineas, especie };
   } catch (e) {
     return reply.code(502).send({ error: 'no pude leer la asistencia: ' + e.message });
   }

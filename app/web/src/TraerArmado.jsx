@@ -216,7 +216,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
       // no se pisa el último con la hora del primer tramo
       const variosTramos = (datos?.inicios || []).length > 1;
       await onCargar(ids.length ? ids : lineasOk.map(f => f.linea_id).filter(Boolean),
-        variosTramos ? null : (datos?.inicio || null), novedades);
+        variosTramos ? null : (datos?.inicio || null), novedades, datos?.fin || null);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -288,6 +288,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
               {datos.ultima && datos.fecha && datos.ultima !== datos.fecha &&
                 <span className="dim">última disponible {datos.ultima}</span>}
               {datos.inicio && <span className="dim">el proceso empieza {hora(datos.inicio)}</span>}
+              {datos.fin && <span className="dim">· termina {hora(datos.fin)}</span>}
               {datos.inicios && datos.inicios.length > 1 && (
                 <span className="dim">· tramos {datos.inicios.map(i => i.hora).join(' · ')}</span>
               )}
