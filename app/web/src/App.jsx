@@ -996,6 +996,7 @@ export default function App({ usuario, onSalir }) {
     return {
       id: l.linea_id,
       nombre: l.nombre,
+      producto: l.producto || '',
       maquinas: l.maquinas,
       estado: st.estado,
       causa: st.causa,
@@ -2129,9 +2130,9 @@ export default function App({ usuario, onSalir }) {
                     <span className="lname">
                       <b>{l.nombre}</b>
                       <small>
-                        {l.maquinas} máquinas · {nf.format(Number(l.personas_afectadas) || 0)} pers. ·{' '}
+                        {l.maquinas} máquinas · {nf.format(Number(l.personas_afectadas) || 0)} pers.
+                        {l.producto ? ` · ${l.producto}` : ''} ·{' '}
                         {st.estado === 'operando' ? 'operando' : st.causa}
-                        {l.especie || l.producto ? ` · ${[l.especie, l.producto].filter(Boolean).join(' ')}` : ''}
                       </small>
                     </span>
                     <span className={`pill ${st.estado}`}>
@@ -2329,8 +2330,8 @@ export default function App({ usuario, onSalir }) {
                       <b>{f.estado === 'operando' ? 'Operando' : f.estado === 'detenida' ? 'Parada total' : 'Parada parcial'}</b>
                       <small>
                         {f.estado === 'operando'
-                          ? `${f.maquinas} máquinas · ${fmtMin(f.trabajo || 0)} de trabajo`
-                          : `${f.causa}${f.origen ? ` · ${f.origen}` : ''} · ${f.tiempo}`}
+                          ? `${f.maquinas} máquinas${f.producto ? ` · ${f.producto}` : ''} · ${fmtMin(f.trabajo || 0)} de trabajo`
+                          : `${f.producto ? `${f.producto} · ` : ''}${f.causa}${f.origen ? ` · ${f.origen}` : ''} · ${f.tiempo}`}
                       </small>
                     </span>
                   </div>
