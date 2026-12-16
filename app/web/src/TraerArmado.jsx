@@ -155,15 +155,12 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     setError(null);
     setAviso(null);
     try {
-      let d = await api.asistencia(fecha);
-      // si el día de hoy todavía no está en la asistencia, se usa el último cargado
-      if (!d.lineas.length && d.ultima && d.ultima !== d.fecha) {
-        const atrasado = d;
-        d = await api.asistencia(d.ultima);
-        if (d.lineas.length) setAviso(`La asistencia de hoy todavía no está cargada: se usa la del ${d.fecha}.`);
-        else d = atrasado;
-      }
+      const d = await api.asistencia(fecha);
+      // Nunca se usa la asistencia de otro día: si la de hoy no está cargada se
+      // avisa y se deja reintentar (o pegar el listado a mano). Cargar la de ayer
+      // armaba el turno de hoy con las líneas y la gente de la fecha anterior.
       setDatos(d);
+      if (!d.lineas.length) { setFilas([]); return; }
       // las líneas sin especie son servicios (MPRIMA, SERVICIOS, SUBPRODUCTO): no entran
       const cruzadas = cruzar(d.lineas);
       // fuera los servicios (servicios, materia prima, subproducto): no son producción
@@ -274,6 +271,11 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
 
         {cargando && <div className="armado-estado">Leyendo la asistencia…</div>}
         {!cargando && aviso && <div className="aviso">{aviso}</div>}
+        {!cargando && datos && !filas.length && (
+          <div className="aviso">
+            La asistencia de hoy todavía no está cargada{datos.fecha ? ` (${datos.fecha})` : ''}.
+          </div>
+        )}
 
         {!cargando && datos && (
           <>
@@ -337,7 +339,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
               <button className="armado-archivo" onClick={() => setPegar(v => !v)}>Pegar a mano</button>
               <span className="armado-sep" />
               <button className="ghost" onClick={() => traer(datos.fecha)} disabled={guardando}>Actualizar</button>
-              <button className="btn-go small" onClick={cargar} disabled={guardando}>
+              <button className="btn-go small" onClick={cargar} disabled={guardando || !filas.length}>
                 {guardando ? 'Cargando…' : 'Cargar armado'}
               </button>
             </div>

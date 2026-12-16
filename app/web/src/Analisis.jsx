@@ -406,14 +406,19 @@ export default function Analisis({ onClose }) {
                 <b>{diaLarga(d.fecha)}</b>
                 <small>{d.cortes.length} {d.cortes.length === 1 ? 'cambio' : 'cambios'}</small>
               </div>
-              {d.cortes.map(c => (
-                <div className={`pro-corte ${c.hasta ? '' : 'abierto'}`} key={c.id}>
+              {d.cortes.map(c => {
+                const sinCierre = !c.hasta && c.fecha !== hoy;
+                const mins = c.minutos != null ? c.minutos
+                  : (!c.hasta && !sinCierre ? Math.max(0, Math.round((Date.now() - new Date(c.desde)) / 60000)) : null);
+                return (
+                <div className={`pro-corte ${sinCierre ? 'abierto' : ''}`} key={c.id}>
                   <div className="pro-corte-h">
-                    <b>{hhmm(c.desde)} – {c.hasta ? hhmm(c.hasta) : 'abierto'}</b>
+                    <b>{hhmm(c.desde)} – {c.hasta ? hhmm(c.hasta) : (sinCierre ? 'sin cierre' : 'en curso')}</b>
                     <span className="pro-turno">{c.turno}</span>
                     <small>
-                      {c.hasta ? fmt(c.minutos) : 'sin cierre'}
-                      {c.perdidos > 0 ? ` · ${fmt(c.perdidos)} perdidos` : ''}
+                      {mins != null ? fmt(mins) : ''}
+                      {mins != null && c.perdidos > 0 ? ' · ' : ''}
+                      {c.perdidos > 0 ? `${fmt(c.perdidos)} perdidos` : ''}
                     </small>
                   </div>
                   {(c.entran.length > 0 || c.salen.length > 0) && (
@@ -435,7 +440,8 @@ export default function Analisis({ onClose }) {
                     {!(c.lineas || []).length && <span className="an-dim">sin líneas armadas</span>}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           ))}
         </section>
