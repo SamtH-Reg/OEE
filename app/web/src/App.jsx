@@ -183,6 +183,15 @@ const sinTildes = (t) =>
   (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+// Título de la línea con su producto en grande: "LÍNEA A · MERLUZA DE COLA · MANUAL"
+// + Filete -> "LÍNEA A · MERLUZA DE COLA · FILETE · MANUAL".
+const nombreConProducto = (nombre, producto) => {
+  if (!producto) return nombre;
+  const p = String(producto).toUpperCase();
+  const partes = String(nombre || '').split(' · ');
+  if (partes.length >= 3) return [...partes.slice(0, -1), p, partes[partes.length - 1]].join(' · ');
+  return `${nombre} · ${p}`;
+};
 
 const fmtMin = (m) => {
   const min = Math.max(0, Math.round(m || 0));
@@ -995,7 +1004,7 @@ export default function App({ usuario, onSalir }) {
     const st = estadoLinea(l);
     return {
       id: l.linea_id,
-      nombre: l.nombre,
+      nombre: nombreConProducto(l.nombre, l.producto),
       producto: l.producto || '',
       maquinas: l.maquinas,
       estado: st.estado,
@@ -2128,10 +2137,9 @@ export default function App({ usuario, onSalir }) {
                   <button key={l.linea_id} className={`line-item compacto ${sel === l.linea_id ? 'on' : ''}`}
                           onClick={() => { setSel(l.linea_id); refrescar(); }}>
                     <span className="lname">
-                      <b>{l.nombre}</b>
+                      <b>{nombreConProducto(l.nombre, l.producto)}</b>
                       <small>
-                        {l.maquinas} máquinas · {nf.format(Number(l.personas_afectadas) || 0)} pers.
-                        {l.producto ? ` · ${l.producto}` : ''} ·{' '}
+                        {l.maquinas} máquinas · {nf.format(Number(l.personas_afectadas) || 0)} pers. ·{' '}
                         {st.estado === 'operando' ? 'operando' : st.causa}
                       </small>
                     </span>
@@ -2330,8 +2338,8 @@ export default function App({ usuario, onSalir }) {
                       <b>{f.estado === 'operando' ? 'Operando' : f.estado === 'detenida' ? 'Parada total' : 'Parada parcial'}</b>
                       <small>
                         {f.estado === 'operando'
-                          ? `${f.maquinas} máquinas${f.producto ? ` · ${f.producto}` : ''} · ${fmtMin(f.trabajo || 0)} de trabajo`
-                          : `${f.producto ? `${f.producto} · ` : ''}${f.causa}${f.origen ? ` · ${f.origen}` : ''} · ${f.tiempo}`}
+                          ? `${f.maquinas} máquinas · ${fmtMin(f.trabajo || 0)} de trabajo`
+                          : `${f.causa}${f.origen ? ` · ${f.origen}` : ''} · ${f.tiempo}`}
                       </small>
                     </span>
                   </div>
