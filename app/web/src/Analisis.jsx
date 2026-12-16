@@ -20,6 +20,8 @@ const hhmm = (iso) => new Date(iso).toLocaleTimeString('es-CL', { hour: '2-digit
 const n1 = (v) => new Intl.NumberFormat('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
 const dia = (iso) => new Date(iso).toLocaleDateString('es-CL', { day: '2-digit', month: 'short' });
 const fechaHora = (iso) => `${dia(iso)} ${hhmm(iso)}`;
+// 'YYYY-MM-DD' -> "mar, 15 dic 2026" (mediodía local para que no se corra el día)
+const diaLarga = (f) => new Date(`${f}T12:00:00`).toLocaleDateString('es-CL', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
 
 const isoDia = (d) => {
   const x = new Date(d);
@@ -78,6 +80,8 @@ export default function Analisis({ onClose }) {
   const [avisoSim, setAvisoSim] = useState(null);
   const [todosEquipos, setTodosEquipos] = useState(false);
   const [todasCausas, setTodasCausas] = useState(false);
+  const [cambios, setCambios] = useState(null);    // cortes de proceso del rango
+  const [cargandoCambios, setCargandoCambios] = useState(false);
 
   async function cargar() {
     setCargando(true);
@@ -98,6 +102,18 @@ export default function Analisis({ onClose }) {
   }
 
   useEffect(() => { cargar(); }, [desde, hasta, linea, equipo]);
+  // Cambios de proceso (cortes de armado) de los días del rango: se piden cuando
+  // se abre la pestaña, no en cada carga del análisis.
+  useEffect(() => {
+    if (vista !== 'procesos') return undefined;
+    let vivo = true;
+    setCargandoCambios(true);
+    api.cambiosProceso(desde, hasta)
+      .then(d => { if (vivo) setCambios(d?.cortes || []); })
+      .catch(e => { if (vivo) { setError(e.message); setCambios([]); } })
+      .finally(() => { if (vivo) setCargandoCambios(false); });
+    return () => { vivo = false; };
+  }, [vista, desde, hasta]);
   useEffect(() => {
     if (!equipo) { setAccionesEq([]); return; }
     let vivo = true;
@@ -268,6 +284,40 @@ export default function Analisis({ onClose }) {
   const dias = data?.porDia || [];
   const maxDia = Math.max(1, ...dias.map(d => d.minutos));
 
+  // Cambios de proceso agrupados por día (el más reciente arriba) y en orden del
+  // reloj dentro del día. Cada corte se compara con el anterior de su turno
+  // (por línea armada) para decir qué entró y qué salió.
+  const diasProceso = useMemo(() => {
+    const porTurno = new Map();
+    for (const c of (cambios || [])) {
+      const k = `${c.fecha}|${c.turno_id}`;
+      if (!porTurno.has(k)) porTurno.set(k, []);
+      porTurno.get(k).push(c);
+    }
+    const conDiff = [];
+    for (const lista of porTurno.values()) {
+      lista.sort((a, b) => new Date(a.desde) - new Date(b.desde));
+      lista.forEach((c, i) => {
+        const prev = i ? lista[i - 1] : null;
+        const idsAntes = new Set((prev?.lineas || []).map(l => String(l.linea_id)));
+        const idsAhora = new Set((c.lineas || []).map(l => String(l.linea_id)));
+        const entran = prev ? (c.lineas || []).filter(l => !idsAntes.has(String(l.linea_id))) : [];
+        const salen = prev ? (prev.lineas || []).filter(l => !idsAhora.has(String(l.linea_id))) : [];
+        conDiff.push({ ...c, entran, salen });
+      });
+    }
+    const porDia = new Map();
+    for (const c of conDiff) {
+      if (linea && !(c.lineas || []).some(l => String(l.linea_id) === String(linea))) continue;
+      if (!porDia.has(c.fecha)) porDia.set(c.fecha, []);
+      porDia.get(c.fecha).push(c);
+    }
+    return [...porDia.keys()].sort().reverse().map(fecha => ({
+      fecha,
+      cortes: porDia.get(fecha).sort((a, b) => new Date(a.desde) - new Date(b.desde))
+    }));
+  }, [cambios, linea]);
+
   return (
     <div className="analisis">
       <div className="an-top">
@@ -324,6 +374,13 @@ export default function Analisis({ onClose }) {
 
       <div className="an-tabs">
         <button className={vista === 'paradas' ? 'on' : ''} onClick={() => setVista('paradas')}>Paradas</button>
+        <button className={vista === 'procesos' ? 'on' : ''}
+                onClick={() => {
+                  setVista('procesos');
+                  // al abrir la pestaña con el rango en el día de hoy (sin cortes
+                  // todavía), mostrar la última semana para caer en días con datos
+                  if (desde === hoy && hasta === hoy) rangoRapido(7);
+                }}>Cambios de proceso</button>
         <button className={vista === 'trios' ? 'on' : ''} onClick={() => setVista('trios')}>Tríos · despieladoras</button>
       </div>
 
@@ -335,6 +392,53 @@ export default function Analisis({ onClose }) {
         <VistaTrios desde={desde} hasta={hasta} data={data} equipo={equipo}
                     onHistorial={e => { setEquipo(e); setVista('paradas'); }}
                     onRango30={() => rangoRapido(30)} />
+      )}
+
+      {vista === 'procesos' && (
+        <section className="an-card an-procesos">
+          {cargandoCambios && !cambios && <div className="an-cargando">Cargando cambios de proceso…</div>}
+          {cambios && !diasProceso.length && (
+            <p className="an-vacio">Sin cambios de proceso en el rango elegido.</p>
+          )}
+          {diasProceso.map(d => (
+            <div className="pro-dia" key={d.fecha}>
+              <div className="pro-dia-h">
+                <b>{diaLarga(d.fecha)}</b>
+                <small>{d.cortes.length} {d.cortes.length === 1 ? 'cambio' : 'cambios'}</small>
+              </div>
+              {d.cortes.map(c => (
+                <div className={`pro-corte ${c.hasta ? '' : 'abierto'}`} key={c.id}>
+                  <div className="pro-corte-h">
+                    <b>{hhmm(c.desde)} – {c.hasta ? hhmm(c.hasta) : 'abierto'}</b>
+                    <span className="pro-turno">{c.turno}</span>
+                    <small>
+                      {c.hasta ? fmt(c.minutos) : 'sin cierre'}
+                      {c.perdidos > 0 ? ` · ${fmt(c.perdidos)} perdidos` : ''}
+                    </small>
+                  </div>
+                  {(c.entran.length > 0 || c.salen.length > 0) && (
+                    <div className="pro-diff">
+                      {c.entran.length > 0 && <span className="entra">entra {c.entran.map(l => l.nombre).join(', ')}</span>}
+                      {c.salen.length > 0 && <span className="sale">sale {c.salen.map(l => l.nombre).join(', ')}</span>}
+                    </div>
+                  )}
+                  <div className="pro-lineas">
+                    {(c.lineas || []).map(l => {
+                      const esp = [l.especie, l.producto].filter(Boolean).join(' · ');
+                      return (
+                        <div className="pro-linea" key={String(l.linea_id)}>
+                          <b>{l.nombre}</b>
+                          <small>{l.maquinas} máquinas{esp ? ` · ${esp}` : ''}</small>
+                        </div>
+                      );
+                    })}
+                    {!(c.lineas || []).length && <span className="an-dim">sin líneas armadas</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
       )}
 
       {data && vista === 'paradas' && (

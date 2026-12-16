@@ -118,6 +118,13 @@ export const api = {
     for (const [k, v] of Object.entries(p)) if (v) qs.set(k, v);
     return req('/api/analisis' + (qs.toString() ? '?' + qs.toString() : ''));
   },
+  // cambios de proceso (cortes de armado) de un rango de días
+  cambiosProceso: (desde, hasta) => {
+    const qs = new URLSearchParams();
+    if (desde) qs.set('desde', desde);
+    if (hasta) qs.set('hasta', hasta);
+    return req('/api/analisis/procesos' + (qs.toString() ? '?' + qs.toString() : ''));
+  },
   // rendimiento de las despieladoras Trío (base de UPM)
   trioRendimiento: (desde, hasta) => req(`/api/analisis/trio?desde=${desde}&hasta=${hasta}`, { signal: AbortSignal.timeout(12000) }),
   accionParada: (id, b) => req(`/api/paradas/${id}/acciones`, { method: 'POST', body: JSON.stringify(b) }),

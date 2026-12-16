@@ -2585,6 +2585,49 @@ async function operadoresUpm(desde, hasta) {
 }
 
 // ---------------- análisis de paradas ----------------
+// Cambios de proceso (cortes de armado) de un rango de días, para revisar días
+// anteriores: cada corte con la foto de sus líneas, la duración y los minutos
+// perdidos reales dentro del corte. Lectura, mismo permiso que el análisis.
+app.get('/api/analisis/procesos', async (req) => {
+  const qs = req.query || {};
+  const limpiar = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+  const desde = limpiar(qs.desde);
+  const hasta = limpiar(qs.hasta);
+  const r = await q(`
+    select c.id, c.turno_id,
+           to_char(t.fecha, 'YYYY-MM-DD') as fecha,
+           t.nombre as turno, t.cerrado as turno_cerrado,
+           c.desde, c.hasta, c.receta_id, c.nombre, c.lineas,
+           case when c.hasta is not null
+                then greatest(0, round(extract(epoch from (c.hasta - c.desde)) / 60))::int
+           end as minutos,
+           coalesce(u.perdidos, 0)::int as perdidos
+      from turno_procesos c
+      join turnos t on t.id = c.turno_id
+      left join lateral (
+        -- tiempo REAL perdido dentro del corte (paradas simultáneas cuentan una vez)
+        with i as (
+          select greatest(p.hora_inicio, c.desde) ini,
+                 least(coalesce(p.hora_fin, now()), coalesce(c.hasta, now())) fin
+            from registro_paradas p
+           where p.turno_id = c.turno_id and p.estado <> 'anulada'
+             and p.hora_inicio < coalesce(c.hasta, now())
+        ), i2 as (select * from i where fin > ini),
+           m as (select i2.*,
+                        case when ini <= max(fin) over (order by ini, fin
+                                 rows between unbounded preceding and 1 preceding)
+                             then 0 else 1 end nueva
+                   from i2),
+           g as (select m.*, sum(nueva) over (order by ini, fin) gr from m)
+        select round(sum(extract(epoch from (fin - ini)) / 60)) as perdidos
+          from (select gr, min(ini) ini, max(fin) fin from g group by gr) uu
+      ) u on true
+     where ($1::date is null or t.fecha >= $1::date)
+       and ($2::date is null or t.fecha <= $2::date)
+     order by t.fecha desc, t.id desc, c.desde desc`, [desde, hasta]);
+  return { cortes: r.rows };
+});
+
 // Panel de análisis: resumen, Pareto por causa, por equipo, por línea, por día,
 // por turno e historial de paradas con sus acciones (reparación/cambio de equipo).
 app.get('/api/analisis', async (req) => {

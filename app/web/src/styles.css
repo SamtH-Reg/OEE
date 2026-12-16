@@ -2129,3 +2129,23 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .eq-accion b{display:block;font-size:12.5px}
 .eq-accion small{display:block;color:var(--muted);font-size:11.5px;margin:1px 0 2px}
 .eq-form{margin-top:6px}
+
+/* pestaña "Cambios de proceso" del análisis: cortes de armado por día */
+.pro-dia{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+.pro-dia:last-child{margin-bottom:0}
+.pro-dia-h{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.pro-dia-h b{font-size:14px;text-transform:capitalize}
+.pro-dia-h small{color:var(--muted);font-size:12px}
+.pro-corte{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)}
+.pro-corte.abierto{border-color:var(--amber);background:var(--plan-bg)}
+.pro-corte-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.pro-corte-h b{font-size:14.5px;font-variant-numeric:tabular-nums}
+.pro-turno{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--dim)}
+.pro-corte-h small{color:var(--muted);font-size:12.5px;margin-left:auto}
+.pro-diff{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:12.5px}
+.pro-diff .entra{color:#0C6B3F;font-weight:600}
+.pro-diff .sale{color:#A82C2C;font-weight:600}
+.pro-lineas{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.pro-linea{display:flex;align-items:baseline;gap:10px;font-size:13px;flex-wrap:wrap}
+.pro-linea b{font-weight:600}
+.pro-linea small{color:var(--muted);font-size:12px}
