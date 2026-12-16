@@ -77,6 +77,9 @@ export default function Analisis({ onClose }) {
   const [nuevaAccion, setNuevaAccion] = useState(null);   // form para anotar una intervención
   const [form, setForm] = useState({ tipo: 'reparacion', detalle: '', responsable: '' });
   const [guardando, setGuardando] = useState(false);
+  const [nuevaParada, setNuevaParada] = useState(null);   // alta de una parada de hoy o de días anteriores
+  const [catParada, setCatParada] = useState(null);       // causas + líneas/trama para el alta
+  const [guardandoNueva, setGuardandoNueva] = useState(false);
   const [avisoSim, setAvisoSim] = useState(null);
   const [todosEquipos, setTodosEquipos] = useState(false);
   const [todasCausas, setTodasCausas] = useState(false);
@@ -267,6 +270,42 @@ export default function Analisis({ onClose }) {
     }
   }
 
+  // Alta manual de una parada que avisaron después: sirve para hoy o para días
+  // anteriores. El turno lo resuelve el servidor con la hora de inicio.
+  async function abrirNuevaParada() {
+    setError(null);
+    setNuevaParada({
+      linea_id: '', maquina_id: '', codigo_causa_id: '',
+      desde: `${hasta}T08:00`, hasta: `${hasta}T08:30`, comentario: ''
+    });
+    try {
+      const [c, l] = await Promise.all([api.catalogo(), api.lineas()]);
+      setCatParada({ causas: c.causas || [], lineas: l.lineas || [], trama: l.trama || [] });
+    } catch (e) { setError(e.message); }
+  }
+
+  async function guardarNuevaParada() {
+    const n = nuevaParada;
+    if (!n || !n.linea_id || !n.maquina_id || !n.codigo_causa_id || !n.desde) return;
+    setGuardandoNueva(true);
+    try {
+      await api.crearParada({
+        maquina_id: Number(n.maquina_id),
+        codigo_causa_id: Number(n.codigo_causa_id),
+        hora_inicio: new Date(n.desde).toISOString(),
+        hora_fin: n.hasta ? new Date(n.hasta).toISOString() : null,
+        linea_id: Number(n.linea_id),
+        comentario: n.comentario || ''
+      });
+      setNuevaParada(null);
+      await cargar();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setGuardandoNueva(false);
+    }
+  }
+
   const r = data?.resumen;
   // Personas afectadas: por línea se cuenta una vez (la dotación afectada), no por parada.
   const personasAfectadas = (() => {
@@ -338,6 +377,7 @@ export default function Analisis({ onClose }) {
               Quitar simulación ({data.resumen.simuladas})
             </button>
           )}
+          <button className="ghost" onClick={abrirNuevaParada}>＋ Agregar parada</button>
           <button className="ghost" onClick={() => setImportando(true)}>Importar PDF / CSV</button>
           <button className="ghost" onClick={exportarCSV} disabled={!data}>Exportar CSV</button>
           <button className="ghost" onClick={() => window.print()} disabled={!data}>Imprimir / PDF</button>
@@ -757,6 +797,64 @@ export default function Analisis({ onClose }) {
               <button className="btn-go small" onClick={guardarAccion}
                       disabled={!form.detalle.trim() || guardando}>
                 {guardando ? 'Guardando…' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {nuevaParada && (
+        <div className="confirma-capa" onClick={() => setNuevaParada(null)}>
+          <div className="confirma" onClick={e => e.stopPropagation()}>
+            <h3>Agregar parada</h3>
+            <p>Para una detención que avisaron después: hoy o días anteriores.</p>
+            <label className="an-campo">Línea
+              <select value={nuevaParada.linea_id}
+                      onChange={e => setNuevaParada({ ...nuevaParada, linea_id: e.target.value, maquina_id: '' })}>
+                <option value="">Elegí la línea</option>
+                {(catParada?.lineas || []).map(l => (
+                  <option key={l.linea_id} value={l.linea_id}>{l.nombre}</option>
+                ))}
+              </select>
+            </label>
+            <label className="an-campo">Equipo
+              <select value={nuevaParada.maquina_id} disabled={!nuevaParada.linea_id}
+                      onChange={e => setNuevaParada({ ...nuevaParada, maquina_id: e.target.value })}>
+                <option value="">{nuevaParada.linea_id ? 'Elegí el equipo' : 'Elegí primero la línea'}</option>
+                {(catParada?.trama || []).filter(t => String(t.linea_id) === String(nuevaParada.linea_id))
+                  .map(t => (
+                    <option key={t.maquina_id} value={t.maquina_id}>
+                      {t.nombre_corto || t.nombre}{t.detiene_linea ? ' · cuello' : ''}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="an-campo">Causa
+              <select value={nuevaParada.codigo_causa_id}
+                      onChange={e => setNuevaParada({ ...nuevaParada, codigo_causa_id: e.target.value })}>
+                <option value="">Elegí la causa</option>
+                {(catParada?.causas || []).map(c => (
+                  <option key={c.id} value={c.id}>{c.descripcion}</option>
+                ))}
+              </select>
+            </label>
+            <label className="an-campo">Desde
+              <input type="datetime-local" value={nuevaParada.desde}
+                     onChange={e => setNuevaParada({ ...nuevaParada, desde: e.target.value })} />
+            </label>
+            <label className="an-campo">Hasta <em>(vacío = sigue parada)</em>
+              <input type="datetime-local" value={nuevaParada.hasta}
+                     onChange={e => setNuevaParada({ ...nuevaParada, hasta: e.target.value })} />
+            </label>
+            <label className="an-campo">Comentario <em>(opcional)</em>
+              <input value={nuevaParada.comentario}
+                     onChange={e => setNuevaParada({ ...nuevaParada, comentario: e.target.value })} />
+            </label>
+            <div className="confirma-acciones">
+              <button className="ghost" onClick={() => setNuevaParada(null)}>Cancelar</button>
+              <button className="btn-go small" onClick={guardarNuevaParada}
+                      disabled={guardandoNueva || !nuevaParada.linea_id || !nuevaParada.maquina_id || !nuevaParada.codigo_causa_id || !nuevaParada.desde}>
+                {guardandoNueva ? 'Guardando…' : 'Agregar'}
               </button>
             </div>
           </div>
