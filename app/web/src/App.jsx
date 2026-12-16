@@ -618,7 +618,7 @@ export default function App({ usuario, onSalir }) {
   // Después de cargar la asistencia: esas líneas quedan armadas en el turno.
   // Si son las mismas que ya están armadas, no se toca el proceso: sólo cambia la
   // dotación (así traer la asistencia no abre un corte nuevo).
-  async function aplicarArmado(ids, inicio) {
+  async function aplicarArmado(ids, inicio, novedades) {
     setArmado(false);
     const iguales = ids.length === idsTurno.length && ids.every(id => idsTurno.includes(id));
     if (!iguales) {
@@ -632,8 +632,19 @@ export default function App({ usuario, onSalir }) {
     }
     await refrescar();
     const hora = desde ? new Date(desde).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : null;
-    setToast({ titulo: 'Armado cargado',
-               detalle: `${ids.length} ${ids.length === 1 ? 'línea' : 'líneas'}${hora ? ` · proceso desde ${hora}` : ' · dotación del día'}` });
+    // Si la asistencia se actualizó durante el turno y entró (o salió) gente,
+    // se avisa línea por línea: "LÍNEA A +1 persona".
+    if (novedades?.length) {
+      const det = novedades.map(n => {
+        const corto = String(n.nombre || '').split(' · ')[0];
+        const abs = Math.abs(n.delta);
+        return `${corto} ${n.delta > 0 ? '+' : '−'}${abs} ${abs === 1 ? 'persona' : 'personas'}`;
+      }).join(' · ');
+      setToast({ titulo: 'Asistencia actualizada', detalle: det });
+    } else {
+      setToast({ titulo: 'Armado cargado',
+                 detalle: `${ids.length} ${ids.length === 1 ? 'línea' : 'líneas'}${hora ? ` · proceso desde ${hora}` : ' · dotación del día'}` });
+    }
   }
 
   async function guardarProcesoTurno() {
@@ -2103,7 +2114,8 @@ export default function App({ usuario, onSalir }) {
                     <span className="lname">
                       <b>{l.nombre}</b>
                       <small>
-                        {l.maquinas} máquinas · {st.estado === 'operando' ? 'operando' : st.causa}
+                        {l.maquinas} máquinas · {nf.format(Number(l.personas_afectadas) || 0)} pers. ·{' '}
+                        {st.estado === 'operando' ? 'operando' : st.causa}
                         {l.especie || l.producto ? ` · ${[l.especie, l.producto].filter(Boolean).join(' ')}` : ''}
                       </small>
                     </span>

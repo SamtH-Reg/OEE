@@ -2149,3 +2149,8 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .pro-linea{display:flex;align-items:baseline;gap:10px;font-size:13px;flex-wrap:wrap}
 .pro-linea b{font-weight:600}
 .pro-linea small{color:var(--muted);font-size:12px}
+
+/* novedades de la asistencia (gente que entra o sale durante el turno) */
+.armado-novedades{color:#0C6B3F;font-weight:600}
+.nov-mas{font-style:normal;color:#0C6B3F;font-weight:700}
+.nov-menos{font-style:normal;color:#A82C2C;font-weight:700}

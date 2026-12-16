@@ -216,7 +216,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
       // no se pisa el último con la hora del primer tramo
       const variosTramos = (datos?.inicios || []).length > 1;
       await onCargar(ids.length ? ids : lineasOk.map(f => f.linea_id).filter(Boolean),
-        variosTramos ? null : (datos?.inicio || null));
+        variosTramos ? null : (datos?.inicio || null), novedades);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -224,11 +224,32 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     }
   }
 
+  // Línea del tablero que corresponde a la fila (por id o por código): sirve para
+  // saber si ya existe, cuánta gente tiene hoy y si ya está armada en el turno.
+  const lineaDe = (f) => {
+    if (f.linea_id) return lineas.find(l => l.linea_id === f.linea_id) || null;
+    if (f.crear?.codigo) return lineas.find(l => l.codigo === f.crear.codigo) || null;
+    return null;
+  };
   const enTablero = filas.filter(f => f.enSistema);
   const lineasOk = enTablero.filter(f => f.linea_id || f.crear);
-  const nuevas = lineasOk.filter(f => !f.linea_id || !armadas.includes(f.linea_id));
+  const nuevas = lineasOk.filter(f => {
+    const l = lineaDe(f);
+    return !l || !armadas.includes(l.linea_id);
+  });
   const total = lineasOk.reduce((a, f) => a + f.personas, 0);
   const fuera = filas.filter(f => !f.enSistema);
+  // La asistencia se actualiza durante el turno: gente que entra (o sale) después.
+  const novedades = lineasOk.map(f => {
+    const l = lineaDe(f);
+    if (!l) return null;
+    const delta = (Number(f.personas) || 0) - (Number(l.personas_afectadas) || 0);
+    return delta ? { clave: f.clave, nombre: f.nombre, delta } : null;
+  }).filter(Boolean);
+  const textoNovedad = (n) => {
+    const abs = Math.abs(n.delta);
+    return `${String(n.nombre || '').split(' · ')[0]} ${n.delta > 0 ? '+' : '−'}${abs} ${abs === 1 ? 'persona' : 'personas'}`;
+  };
 
   return (
     <div className="confirma-capa" onClick={onClose}>
@@ -282,10 +303,16 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
                       <td><b>{f.equipo ? 'EQ' : f.clave}</b></td>
                       <td>
                         {f.crear
-                          ? <>{f.nombre} <em>· nueva</em></>
+                          ? <>{f.nombre}{!lineaDe(f) && <> <em>· nueva</em></>}</>
                           : (f.enSistema ? f.nombre : <em>no existe en el tablero</em>)}
                       </td>
-                      <td>{f.personas}</td>
+                      <td>
+                        {f.personas}
+                        {(() => {
+                          const n = novedades.find(x => x.clave === f.clave);
+                          return n ? <> <em className={n.delta > 0 ? 'nov-mas' : 'nov-menos'}>{n.delta > 0 ? '+' : '−'}{Math.abs(n.delta)}</em></> : null;
+                        })()}
+                      </td>
                       <td title={(f.funciones || []).map(x => `${x.nombre} ${x.personas}`).join(' · ')}>
                         {(f.funciones || []).length
                           ? `${f.funciones.length} ${f.funciones.length === 1 ? 'sección' : 'secciones'}`
@@ -296,6 +323,12 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
                 </tbody>
               </table>
             </div>
+
+            {novedades.length > 0 && (
+              <div className="armado-nota armado-novedades">
+                Cambios en la asistencia: {novedades.map(textoNovedad).join(' · ')}
+              </div>
+            )}
 
             {nuevas.length > 0 && (
               <div className="armado-nota">
