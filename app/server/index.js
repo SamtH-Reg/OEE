@@ -597,12 +597,17 @@ app.get('/api/asistencia', async (req, reply) => {
       .map((l) => {
         const det = detallePorLinea[l.linea] || null;
         const porProd = new Map();
+        const porEsp = new Map();
         for (const f of (det || [])) {
           if (f.producto) porProd.set(f.producto, (porProd.get(f.producto) || 0) + f.personas);
+          if (f.especie) porEsp.set(f.especie, (porEsp.get(f.especie) || 0) + f.personas);
         }
         const producto = [...porProd.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+        // la especie sale del detalle del tramo vigente (la de más gente); el mapa
+        // por línea puede quedar con la especie vieja cuando la línea cambió de producto
+        const especieDet = [...porEsp.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
         const operacion = (det && det.operacion) || null;
-        return { ...l, especie: especies[l.linea] || null, producto, operacion, detalle: det };
+        return { ...l, especie: especieDet || especies[l.linea] || null, producto, operacion, detalle: det };
       })
       .sort((a, b) => a.linea.localeCompare(b.linea));
     // especie del día: la de la línea con más gente (para marcarla en las líneas armadas)
@@ -828,7 +833,7 @@ app.put('/api/lineas/armado', async (req, reply) => {
         // (las de la misma etapa comparten columna y se reparten en ramas):
         // DESPARASITADO → ABASTECIMIENTO/CLASIFICADO MP → DESCABEZADO/ORDENADO/LIMPIEZA
         // → CALIBRADO/MOLDEO → DOSIFICADO/APOYO → PALETIZADO → ARMADO DE CAJAS.
-        const esHG = lista.length > 0 && lista.every((x) => String(x.producto || '').toUpperCase() === 'HG');
+        const esHG = lista.length > 0 && lista.every((x) => /^HG/i.test(String(x.producto || '').trim()));
         // Rearma una línea: sus equipos propios (eventualidades primero, después
         // tríos y el resto en su orden) + las secciones al final.
         const rearmar = async (lineaId, secs, hg) => {
@@ -935,7 +940,8 @@ app.put('/api/lineas/armado', async (req, reply) => {
       .map((x) => ({
         iso: new Date(typeof x === 'string' ? x : x?.iso).toISOString(),
         ids: Array.isArray(x?.lineas) ? x.lineas.map(Number).filter(Number.isInteger) : [],
-        codigos: Array.isArray(x?.lineas) ? x.lineas.filter((v) => typeof v === 'string' && v) : []
+        codigos: Array.isArray(x?.lineas) ? x.lineas.filter((v) => typeof v === 'string' && v) : [],
+        nuevos: Array.isArray(x?.nuevos) ? x.nuevos : []
       }))
       .filter((x) => !Number.isNaN(new Date(x.iso).getTime()))
       .sort((a, b) => a.iso.localeCompare(b.iso));

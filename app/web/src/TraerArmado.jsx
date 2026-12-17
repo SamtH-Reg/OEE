@@ -182,23 +182,37 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
       // conjunto de líneas activas por tramo: lo que marca cada tramo reemplaza a la
       // línea anterior de esa misma clave (cambio de producto a media jornada)
       const activas = new Map();
+      const codigosConocidos = new Set([
+        ...(lineas || []).map(l => l.codigo),
+        ...lineasOk.map(x => x.crear?.codigo).filter(Boolean)
+      ]);
       const iniciosEnvio = (datos?.inicios || []).map(i => {
         const nuevos = [];
         for (const c of (i.lineas || [])) {
           const clave = String(c).toUpperCase();
-          const d = (i.detalle || []).find(x => String(x.linea).toUpperCase() === clave) || {};
-          const f = { clave, especie: d.especie || i.especie || null, producto: d.producto || null,
-                      operacion: d.operacion || null };
-          // empaque va con su id; el resto son las líneas nuevas del día por código
           const dia = lineasOk.find(x => x.clave === clave);
-          if (dia?.linea_id) { activas.set(clave, dia.linea_id); continue; }
-          if (dia?.crear) { activas.set(clave, dia.crear.codigo); continue; }
-          if (f.especie && f.producto) {
-            const esp = String(f.especie).toUpperCase();
-            const op = opCorta(f.operacion);
-            const codigo = `L${clave}-${slug(norm(esp))}-${slug(op)}`.slice(0, 60);
-            nuevos.push({ codigo, nombre: `LÍNEA ${clave} · ${esp} · ${op}`.slice(0, 90), especie: esp, producto: f.producto });
-            activas.set(clave, codigo);
+          const d = (i.detalle || []).find(x => String(x.linea).toUpperCase() === clave) || null;
+          // sin detalle en este tramo: sigue la línea que ya estaba activa (o la del día)
+          if (!d) {
+            if (!activas.has(clave) && dia?.crear) activas.set(clave, dia.crear.codigo);
+            continue;
+          }
+          if (clave === 'EMPAQUE' || clave === 'SUBPRODUCTO') {
+            if (dia?.crear) activas.set(clave, dia.crear.codigo);
+            continue;
+          }
+          const esp = d.especie || null;
+          if (!esp) {
+            if (!activas.has(clave) && dia?.crear) activas.set(clave, dia.crear.codigo);
+            continue;
+          }
+          // la línea del tramo sale de SU especie y operación (cambia a media jornada)
+          const op = opCorta(d.operacion);
+          const codigo = `L${clave}-${slug(norm(esp))}-${slug(op)}`.slice(0, 60);
+          activas.set(clave, codigo);
+          if (!codigosConocidos.has(codigo) && !nuevos.some(n => n.codigo === codigo)) {
+            nuevos.push({ codigo, nombre: `LÍNEA ${clave} · ${String(esp).toUpperCase()} · ${op}`.slice(0, 90),
+                          especie: esp, producto: d.producto || null });
           }
         }
         return { iso: i.iso, especie: i.especie || null, lineas: [...activas.values()], nuevos };
@@ -233,17 +247,22 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
   };
   const enTablero = filas.filter(f => f.enSistema);
   const lineasOk = enTablero.filter(f => f.linea_id || f.crear);
+  // gente que se aplica a la línea: la del detalle del tramo vigente (lo que graba
+  // el servidor); el total del día mezcla tramos/gente que ya no está en la línea.
+  const personasDe = (f) => (Array.isArray(f.detalle) && f.detalle.length
+    ? f.detalle.reduce((a, x) => a + (Number(x.personas) || 0), 0)
+    : (Number(f.personas) || 0));
   const nuevas = lineasOk.filter(f => {
     const l = lineaDe(f);
     return !l || !armadas.includes(l.linea_id);
   });
-  const total = lineasOk.reduce((a, f) => a + f.personas, 0);
+  const total = lineasOk.reduce((a, f) => a + personasDe(f), 0);
   const fuera = filas.filter(f => !f.enSistema);
   // La asistencia se actualiza durante el turno: gente que entra (o sale) después.
   const novedades = lineasOk.map(f => {
     const l = lineaDe(f);
     if (!l) return null;
-    const delta = (Number(f.personas) || 0) - (Number(l.personas_afectadas) || 0);
+    const delta = personasDe(f) - (Number(l.personas_afectadas) || 0);
     return delta ? { clave: f.clave, nombre: f.nombre, delta } : null;
   }).filter(Boolean);
   // Líneas armadas en el turno que ya no vienen en la asistencia de hoy.
@@ -316,7 +335,7 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
                           : (f.enSistema ? f.nombre : <em>no existe en el tablero</em>)}
                       </td>
                       <td>
-                        {f.personas}
+                        {personasDe(f)}
                         {(() => {
                           const n = novedades.find(x => x.clave === f.clave);
                           return n ? <> <em className={n.delta > 0 ? 'nov-mas' : 'nov-menos'}>{n.delta > 0 ? '+' : '−'}{Math.abs(n.delta)}</em></> : null;
