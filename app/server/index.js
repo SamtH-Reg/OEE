@@ -412,6 +412,7 @@ async function idProductoCat(nombre) {
                          or upper(normalize(codigo, NFD)) = $1
                          or upper(normalize(nombre, NFD)) like $1 || '%'
                          or $1 like upper(normalize(nombre, NFD)) || '%'
+                      order by (upper(normalize(nombre, NFD)) = $1 or upper(normalize(codigo, NFD)) = $1) desc, id asc
                       limit 1`, [busca]);
   return r.rows[0]?.id || null;
 }
@@ -634,7 +635,7 @@ app.get('/api/asistencia', async (req, reply) => {
 // ---------------- líneas y tramas ----------------
 app.get('/api/lineas', async () => {
   const [lineas, trama, funciones] = await Promise.all([
-    q(`select v.*, l.personas_afectadas,
+    q(`select v.*, l.personas_afectadas, l.clave,
               (select e.nombre from especies e where e.id = l.especie_id) as especie,
               (select p.nombre from productos p where p.id = l.producto_id) as producto
          from v_linea_estado v join lineas l on l.id = v.linea_id
@@ -709,8 +710,41 @@ app.put('/api/lineas/armado', async (req, reply) => {
   };
 
   try {
+    // Una línea por CLAVE de la asistencia (LÍNEA 1, LÍNEA 2, LÍNEA 3, EMPAQUE…).
+    // Si la clave cambia de producto se actualiza ESA línea (nombre, especie,
+    // producto y secciones); no se crea una línea nueva.
+    const resolverClave = async (clave, o = {}) => {
+      const k = String(clave || '').trim().toUpperCase();
+      if (!k) return null;
+      const esp = o.especie ? String(o.especie).trim() : null;
+      const prod = o.producto ? String(o.producto).trim() : null;
+      const op = /MECANIZAD/i.test(String(o.operacion || '')) ? 'MECANIZADA' : 'MANUAL';
+      const esServicio = k === 'EMPAQUE' || k === 'SUBPRODUCTO';
+      const nombre = esServicio ? k : `LÍNEA ${k} · ${String(esp || '').toUpperCase()} · ${op}`.slice(0, 90);
+      const byClave = await q(`select id from lineas where upper(coalesce(clave,'')) = $1 order by id limit 1`, [k]);
+      if (byClave.rowCount) return byClave.rows[0].id;
+      const slugOp = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase().replace(/[^A-Z0-9]+/g, '-').slice(0, 40);
+      const codigo = esServicio ? k : (`L${k}-${slugOp(esp)}-${slugOp(op)}`).slice(0, 60);
+      const ex = await q('select id from lineas where codigo = $1 limit 1', [codigo]);
+      if (ex.rowCount) {
+        await q('update lineas set clave = $2 where id = $1', [ex.rows[0].id, k]);
+        return ex.rows[0].id;
+      }
+      const espId = esp ? await idEspecieCat(esp) : null;
+      const prodId = prod ? await idProductoCat(prod) : null;
+      const ord = (await q('select coalesce(max(orden), 0) + 1 as o from lineas')).rows[0].o;
+      const ins = await q(`insert into lineas (codigo, nombre, orden, activa, especie_id, producto_id, personas_afectadas, clave)
+                           values ($1, $2, $3, true, $4, $5, 0, $6) returning id`,
+        [codigo, nombre || `LÍNEA ${k}`, Number(ord), espId, prodId, k]);
+      hechas.push({ linea_id: ins.rows[0].id, nueva: true, nombre });
+      return ins.rows[0].id;
+    };
+
     for (const f of filas) {
       let id = Number(f?.linea_id) || null;
+      const claveF = f?.clave ? String(f.clave).trim().toUpperCase() : null;
+      if (!Number.isInteger(id) && claveF) id = await resolverClave(claveF, f);
       if (!Number.isInteger(id) && f?.crear) {
         // línea nueva por especie + producto: el tablero no tenía una para ese proceso
         const c = f.crear || {};
@@ -724,14 +758,27 @@ app.put('/api/lineas/armado', async (req, reply) => {
           const espId = c.especie ? await idEspecieCat(c.especie) : null;
           const prodId = await idProductoCat(c.producto);
           const ord = (await q('select coalesce(max(orden), 0) + 1 as o from lineas')).rows[0].o;
-          const ins = await q(`insert into lineas (codigo, nombre, orden, activa, especie_id, producto_id, personas_afectadas)
-                               values ($1, $2, $3, true, $4, $5, 0) returning id`,
-            [codigo, nombre, Number(ord), espId, prodId]);
+          const ins = await q(`insert into lineas (codigo, nombre, orden, activa, especie_id, producto_id, personas_afectadas, clave)
+                               values ($1, $2, $3, true, $4, $5, 0, $6) returning id`,
+            [codigo, nombre, Number(ord), espId, prodId, f.clave ? String(f.clave).trim().toUpperCase() : null]);
           id = ins.rows[0].id;
           hechas.push({ linea_id: id, nueva: true, nombre });
         }
       }
       if (!Number.isInteger(id)) continue;
+      // la línea toma nombre, especie y producto de SU tramo (el producto cambia
+      // sin cambiar de línea)
+      if (claveF) {
+        const espF = f?.especie ? String(f.especie).trim() : null;
+        const prodF = f?.producto ? String(f.producto).trim() : null;
+        const opF = /MECANIZAD/i.test(String(f?.operacion || '')) ? 'MECANIZADA' : 'MANUAL';
+        const esServ = claveF === 'EMPAQUE' || claveF === 'SUBPRODUCTO';
+        const nombreF = esServ ? claveF : `LÍNEA ${claveF} · ${String(espF || '').toUpperCase()} · ${opF}`.slice(0, 90);
+        const espId = espF ? await idEspecieCat(espF) : null;
+        const prodId = prodF ? await idProductoCat(prodF) : null;
+        await q('update lineas set nombre = $2, especie_id = $3, producto_id = $4, clave = $5 where id = $1',
+          [id, nombreF, espId, prodId, claveF]);
+      }
       // la dotación y las funciones de la línea son las de su tramo (detalle); si no
       // viene detalle (listado pegado a mano) se usa el total de la línea del día
       const detalle = (Array.isArray(f?.detalle) && f.detalle.length) ? f.detalle : null;
@@ -933,107 +980,57 @@ app.put('/api/lineas/armado', async (req, reply) => {
                 where id = (select proceso_id from turnos where id = fn_turno_para(now()))`, [especieProceso]);
     }
 
-    // Cortes del proceso: el primero arranca en la primera hora de la asistencia y
-    // cada tramo nuevo (cambio de proceso) abre otro corte con SUS líneas (las que
-    // la asistencia marca en esa hora); los anteriores se cierran en esa hora.
-    const iniciosRaw = (Array.isArray(req.body?.inicios) ? req.body.inicios : [])
-      .map((x) => ({
-        iso: new Date(typeof x === 'string' ? x : x?.iso).toISOString(),
-        ids: Array.isArray(x?.lineas) ? x.lineas.map(Number).filter(Number.isInteger) : [],
-        codigos: Array.isArray(x?.lineas) ? x.lineas.filter((v) => typeof v === 'string' && v) : [],
-        nuevos: Array.isArray(x?.nuevos) ? x.nuevos : []
-      }))
+    // Tramos por línea (cambio de proceso POR LÍNEA, no un corte general): llegan
+    // como tramos: [{ iso, lineas: [{ clave, especie, producto, operacion }] }].
+    const tramosIn = (Array.isArray(req.body?.tramos) ? req.body.tramos : [])
+      .map((x) => ({ iso: new Date(x?.iso).toISOString(), lineas: Array.isArray(x?.lineas) ? x.lineas : [] }))
       .filter((x) => !Number.isNaN(new Date(x.iso).getTime()))
       .sort((a, b) => a.iso.localeCompare(b.iso));
-    // líneas nuevas pedidas por tramo (proceso distinto dentro del mismo día)
-    for (const ini of iniciosRaw) {
-      for (const nv of (ini.nuevos || [])) {
-        const codigo = String(nv?.codigo || '').trim().toUpperCase().slice(0, 60);
-        const nombre = String(nv?.nombre || '').trim().slice(0, 90);
-        if (!codigo || !nombre) continue;
-        const ex = await q('select id from lineas where codigo = $1 limit 1', [codigo]);
-        if (!ex.rowCount) {
-          const espId = nv.especie ? await idEspecieCat(nv.especie) : null;
-          const prodId = await idProductoCat(nv.producto);
-          const ord = (await q('select coalesce(max(orden), 0) + 1 as o from lineas')).rows[0].o;
-          await q(`insert into lineas (codigo, nombre, orden, activa, especie_id, producto_id, personas_afectadas)
-                   values ($1, $2, $3, true, $4, $5, 0)`, [codigo, nombre, Number(ord), espId, prodId]);
-          hechas.push({ codigo, nueva: true, nombre });
-        }
-      }
-    }
-    // los códigos (líneas nuevas) se pasan a id
-    const todosCodigos = [...new Set(iniciosRaw.flatMap((x) => x.codigos))];
-    const idDeCodigo = new Map();
-    if (todosCodigos.length) {
-      const rr = await q('select id, codigo from lineas where codigo = any($1::text[])', [todosCodigos]);
-      for (const r of rr.rows) idDeCodigo.set(r.codigo, r.id);
-    }
-    const inicios = iniciosRaw.map((x) => ({
-      iso: x.iso,
-      lineas: [...x.ids, ...x.codigos.map((c) => idDeCodigo.get(c)).filter(Boolean)]
-    }));
-
-    const lineasDeCorte = async (ids) => {
-      if (!ids?.length) return [];
-      const r = await q(`select l.id, l.nombre,
-                                (select e.nombre from especies e where e.id = l.especie_id) as especie,
-                                (select p.nombre from productos p where p.id = l.producto_id) as producto,
-                                (select count(*) from linea_maquinas lm where lm.linea_id = l.id)::int as maquinas
-                           from lineas l where l.id = any($1::int[]) order by l.orden, l.nombre`, [ids]);
-      return r.rows.map((x) => ({
-        linea_id: x.id, nombre: x.nombre, especie: x.especie || null,
-        producto: x.producto || null, maquinas: x.maquinas
-      }));
-    };
-    // nombre del proceso del corte: especie . producto de sus líneas
-    const nombreDeCorte = (lineasCorte) => {
-      const combos = [];
-      for (const x of lineasCorte) {
-        if (!x.especie || !x.producto) continue;
-        const c = `${x.especie} · ${x.producto}`;
-        if (!combos.includes(c)) combos.push(c);
-      }
-      if (combos.length) return combos.join(' + ').slice(0, 140);
-      const soloEsp = [...new Set(lineasCorte.map((x) => x.especie).filter(Boolean))];
-      return soloEsp.join(' + ').slice(0, 140) || null;
-    };
-
     let cortes = 0;
-    if (inicios.length) {
-      const t = await q('select id from turnos where id = fn_turno_para(now())');
-      const turnoId = t.rows[0]?.id;
-      // el corte base es el primero del turno (así repetir la carga no duplica nada)
-      const base = turnoId ? (await q(`select * from turno_procesos where turno_id = $1
-                                        order by desde asc limit 1`, [turnoId])).rows[0] : null;
-      if (base) {
-        // cada tramo trae su conjunto de líneas activas (ya reemplazadas por clave)
-        const l0 = await lineasDeCorte(inicios[0].lineas);
-        await q('update turno_procesos set desde = $2, lineas = $3, nombre = $4 where id = $1',
-          [base.id, inicios[0].iso, JSON.stringify(l0.length ? l0 : (base.lineas || [])), nombreDeCorte(l0)]);
-        for (const ini of inicios.slice(1)) {
-          const ya = await q('select id from turno_procesos where turno_id = $1 and desde = $2', [turnoId, ini.iso]);
-          const ls = await lineasDeCorte(ini.lineas);
-          if (ya.rowCount) {
-            if (ls.length) {
-              await q('update turno_procesos set lineas = $2, nombre = $3 where id = $1',
-                [ya.rows[0].id, JSON.stringify(ls), nombreDeCorte(ls)]);
-            }
-            continue;
+    if (tramosIn.length) {
+      const tt = await q('select id from turnos where id = fn_turno_para(now())');
+      const turnoId = tt.rows[0]?.id || null;
+      if (turnoId) {
+        await q('delete from turno_linea_tramos where turno_id = $1', [turnoId]);
+        let primeraIso = null;
+        let n = 0;
+        for (let i = 0; i < tramosIn.length; i += 1) {
+          const tr = tramosIn[i];
+          const hasta = i + 1 < tramosIn.length ? tramosIn[i + 1].iso : null;
+          for (const l of tr.lineas) {
+            const clave = String(l?.clave || '').trim().toUpperCase();
+            if (!clave) continue;
+            const lineaId = await resolverClave(clave, l);
+            if (!lineaId) continue;
+            const esp = l?.especie ? String(l.especie).trim() : null;
+            const prod = l?.producto ? String(l.producto).trim() : null;
+            const espId = esp ? await idEspecieCat(esp) : null;
+            const prodId = prod ? await idProductoCat(prod) : null;
+            const esServ = clave === 'EMPAQUE' || clave === 'SUBPRODUCTO';
+            const op = /MECANIZAD/i.test(String(l?.operacion || '')) ? 'MECANIZADA' : 'MANUAL';
+            const nombre = esServ ? clave : `LÍNEA ${clave} · ${String(esp || '').toUpperCase()} · ${op}`.slice(0, 90);
+            await q(`insert into turno_linea_tramos (turno_id, linea_id, clave, desde, hasta, especie_id, producto_id, nombre)
+                     values ($1, $2, $3, $4, $5, $6, $7, $8)
+                     on conflict (turno_id, linea_id, desde) do update
+                       set hasta = excluded.hasta, especie_id = excluded.especie_id,
+                           producto_id = excluded.producto_id, nombre = excluded.nombre, clave = excluded.clave`,
+              [turnoId, lineaId, clave, tr.iso, hasta, espId, prodId, nombre]);
+            n += 1;
+            if (!primeraIso) primeraIso = tr.iso;
           }
-          // primero se cierra el corte abierto (sólo puede haber uno abierto)
-          await q(`update turno_procesos set hasta = $2
-                    where turno_id = $1 and (hasta is null or hasta > $2) and desde < $2`, [turnoId, ini.iso]);
-          await q(`insert into turno_procesos (turno_id, receta_id, desde, hasta, lineas, nombre, usuario)
-                   values ($1, $2, $3, null, $4, $5, 'asistencia')`,
-            [turnoId, base.receta_id, ini.iso, JSON.stringify(ls.length ? ls : (base.lineas || [])), nombreDeCorte(ls)]);
         }
-        // cada corte termina donde empieza el siguiente; el último queda abierto
-        await q(`update turno_procesos c
-                    set hasta = (select min(x.desde) from turno_procesos x
-                                  where x.turno_id = c.turno_id and x.desde > c.desde)
-                  where c.turno_id = $1`, [turnoId]);
-        cortes = inicios.length;
+        cortes = n;
+        // Un solo corte por turno (el del día: P. Inicio -> P. Término): se limpian
+        // los cortes por tramo viejos y el base queda abierto desde el primer tramo.
+        const base = (await q('select id from turno_procesos where turno_id = $1 order by desde asc limit 1', [turnoId])).rows[0];
+        if (base) {
+          await q('delete from turno_procesos where turno_id = $1 and id <> $2', [turnoId, base.id]);
+          if (primeraIso) {
+            await q('update turno_procesos set hasta = null, desde = $2 where id = $1', [base.id, primeraIso]);
+          } else {
+            await q('update turno_procesos set hasta = null where id = $1', [base.id]);
+          }
+        }
       }
     }
     // Los cortes de días anteriores que quedaron abiertos se cierran con la hora de
@@ -2616,47 +2613,77 @@ async function operadoresUpm(desde, hasta) {
 }
 
 // ---------------- análisis de paradas ----------------
-// Cambios de proceso (cortes de armado) de un rango de días, para revisar días
-// anteriores: cada corte con la foto de sus líneas, la duración y los minutos
-// perdidos reales dentro del corte. Lectura, mismo permiso que el análisis.
+// Cambios de proceso POR LÍNEA (tramos): para un rango de días, cada línea (clave
+// de la asistencia: 1, 2, 3, EMPAQUE…) con sus tramos (desde/hasta, especie y
+// producto). Para días anteriores a los tramos por línea se deriva de las fotos
+// de los cortes viejos (turno_procesos). Lectura, mismo permiso que el análisis.
 app.get('/api/analisis/procesos', async (req) => {
   const qs = req.query || {};
   const limpiar = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : null);
   const desde = limpiar(qs.desde);
   const hasta = limpiar(qs.hasta);
-  const r = await q(`
-    select c.id, c.turno_id,
-           to_char(t.fecha, 'YYYY-MM-DD') as fecha,
-           t.nombre as turno, t.cerrado as turno_cerrado,
-           c.desde, c.hasta, c.receta_id, c.nombre, c.lineas,
-           case when c.hasta is not null
-                then greatest(0, round(extract(epoch from (c.hasta - c.desde)) / 60))::int
-           end as minutos,
-           coalesce(u.perdidos, 0)::int as perdidos
-      from turno_procesos c
-      join turnos t on t.id = c.turno_id
-      left join lateral (
-        -- tiempo REAL perdido dentro del corte (paradas simultáneas cuentan una vez)
-        with i as (
-          select greatest(p.hora_inicio, c.desde) ini,
-                 least(coalesce(p.hora_fin, now()), coalesce(c.hasta, now())) fin
-            from registro_paradas p
-           where p.turno_id = c.turno_id and p.estado <> 'anulada'
-             and p.hora_inicio < coalesce(c.hasta, now())
-        ), i2 as (select * from i where fin > ini),
-           m as (select i2.*,
-                        case when ini <= max(fin) over (order by ini, fin
-                                 rows between unbounded preceding and 1 preceding)
-                             then 0 else 1 end nueva
-                   from i2),
-           g as (select m.*, sum(nueva) over (order by ini, fin) gr from m)
-        select round(sum(extract(epoch from (fin - ini)) / 60)) as perdidos
-          from (select gr, min(ini) ini, max(fin) fin from g group by gr) uu
-      ) u on true
+  const dias = new Map();   // fecha -> Map(clave -> { clave, tramos: [] })
+  const addTramo = (fecha, clave, t) => {
+    if (!dias.has(fecha)) dias.set(fecha, new Map());
+    const m = dias.get(fecha);
+    const k = String(clave || '').trim().toUpperCase() || '?';
+    if (!m.has(k)) m.set(k, { clave: k, tramos: [] });
+    m.get(k).tramos.push(t);
+  };
+  // 1) tramos por línea (modelo actual)
+  const tr = await q(`
+    select to_char(t.fecha, 'YYYY-MM-DD') as fecha, x.clave, x.linea_id, x.desde, x.hasta,
+           x.nombre, e.nombre as especie, p.nombre as producto
+      from turno_linea_tramos x
+      join turnos t on t.id = x.turno_id
+      left join especies e on e.id = x.especie_id
+      left join productos p on p.id = x.producto_id
      where ($1::date is null or t.fecha >= $1::date)
        and ($2::date is null or t.fecha <= $2::date)
-     order by t.fecha desc, t.id desc, c.desde desc`, [desde, hasta]);
-  return { cortes: r.rows };
+     order by t.fecha desc, x.clave, x.desde`, [desde, hasta]);
+  const conTramos = new Set();
+  for (const r of tr.rows) {
+    conTramos.add(r.fecha);
+    addTramo(r.fecha, r.clave, { linea_id: r.linea_id, desde: r.desde, hasta: r.hasta,
+      nombre: r.nombre, especie: r.especie, producto: r.producto });
+  }
+  // 2) días anteriores (fotos de cortes viejos): se derivan por línea
+  const old = await q(`
+    select to_char(t.fecha, 'YYYY-MM-DD') as fecha, c.desde, c.hasta, c.lineas
+      from turno_procesos c join turnos t on t.id = c.turno_id
+     where ($1::date is null or t.fecha >= $1::date)
+       and ($2::date is null or t.fecha <= $2::date)
+     order by t.fecha desc, c.desde desc`, [desde, hasta]);
+  for (const c of old.rows) {
+    if (conTramos.has(c.fecha)) continue;
+    for (const l of (c.lineas || [])) {
+      const nombre = String(l?.nombre || '');
+      const clave = nombre.split(' · ')[0] || nombre || '?';
+      addTramo(c.fecha, clave, { linea_id: l.linea_id, desde: c.desde, hasta: c.hasta,
+        nombre, especie: l.especie || null, producto: l.producto || null });
+    }
+  }
+  // junta tramos seguidos con la misma especie/producto (la línea siguió igual)
+  const colapsar = (tramos) => {
+    const out2 = [];
+    for (const t of tramos) {
+      const k = `${t.especie || ''}|${t.producto || ''}`;
+      const prev = out2[out2.length - 1];
+      const prevK = prev ? `${prev.especie || ''}|${prev.producto || ''}` : null;
+      const continuo = prev && prevK === k && prev.hasta && t.desde
+        && new Date(prev.hasta).getTime() === new Date(t.desde).getTime();
+      if (continuo) prev.hasta = t.hasta;
+      else out2.push({ ...t });
+    }
+    return out2;
+  };
+  const out = [...dias.keys()].sort().reverse().map((fecha) => ({
+    fecha,
+    lineas: [...dias.get(fecha).values()]
+      .map((l) => ({ ...l, tramos: colapsar(l.tramos.slice().sort((a, b) => new Date(a.desde) - new Date(b.desde))) }))
+      .sort((a, b) => String(a.clave).localeCompare(String(b.clave), 'es', { numeric: true }))
+  }));
+  return { dias: out };
 });
 
 // Panel de análisis: resumen, Pareto por causa, por equipo, por línea, por día,

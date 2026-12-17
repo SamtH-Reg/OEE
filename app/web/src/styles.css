@@ -2149,6 +2149,16 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .pro-linea{display:flex;align-items:baseline;gap:10px;font-size:13px;flex-wrap:wrap}
 .pro-linea b{font-weight:600}
 .pro-linea small{color:var(--muted);font-size:12px}
+/* cambios de proceso por línea: tramos */
+.pro-grupo{margin:4px 0 14px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.pro-grupo-h{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+.pro-tramos{display:flex;flex-direction:column;gap:4px}
+.pro-tramo{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px;padding:4px 0;border-top:1px dashed var(--line)}
+.pro-tramo:first-child{border-top:0}
+.pro-tramo.abierto .pro-prod{color:var(--plan)}
+.pro-horas{font-weight:650;font-variant-numeric:tabular-nums;min-width:120px}
+.pro-prod{font-weight:600}
+.pro-tramo small{color:var(--muted);font-size:12px;margin-left:auto}
 
 /* novedades de la asistencia (gente que entra o sale durante el turno) */
 .armado-novedades{color:#0C6B3F;font-weight:600}

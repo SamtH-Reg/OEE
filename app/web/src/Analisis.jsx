@@ -105,14 +105,14 @@ export default function Analisis({ onClose }) {
   }
 
   useEffect(() => { cargar(); }, [desde, hasta, linea, equipo]);
-  // Cambios de proceso (cortes de armado) de los días del rango: se piden cuando
-  // se abre la pestaña, no en cada carga del análisis.
+  // Cambios de proceso por línea de los días del rango: se piden cuando se abre
+  // la pestaña, no en cada carga del análisis.
   useEffect(() => {
     if (vista !== 'procesos') return undefined;
     let vivo = true;
     setCargandoCambios(true);
     api.cambiosProceso(desde, hasta)
-      .then(d => { if (vivo) setCambios(d?.cortes || []); })
+      .then(d => { if (vivo) setCambios(d?.dias || []); })
       .catch(e => { if (vivo) { setError(e.message); setCambios([]); } })
       .finally(() => { if (vivo) setCargandoCambios(false); });
     return () => { vivo = false; };
@@ -323,38 +323,30 @@ export default function Analisis({ onClose }) {
   const dias = data?.porDia || [];
   const maxDia = Math.max(1, ...dias.map(d => d.minutos));
 
-  // Cambios de proceso agrupados por día (el más reciente arriba) y en orden del
-  // reloj dentro del día. Cada corte se compara con el anterior de su turno
-  // (por línea armada) para decir qué entró y qué salió.
+  // Cambios de proceso POR LÍNEA: cada día, cada línea (clave de la asistencia) con
+  // sus tramos (desde/hasta, especie · producto). El día más reciente va arriba.
   const diasProceso = useMemo(() => {
-    const porTurno = new Map();
-    for (const c of (cambios || [])) {
-      const k = `${c.fecha}|${c.turno_id}`;
-      if (!porTurno.has(k)) porTurno.set(k, []);
-      porTurno.get(k).push(c);
-    }
-    const conDiff = [];
-    for (const lista of porTurno.values()) {
-      lista.sort((a, b) => new Date(a.desde) - new Date(b.desde));
-      lista.forEach((c, i) => {
-        const prev = i ? lista[i - 1] : null;
-        const idsAntes = new Set((prev?.lineas || []).map(l => String(l.linea_id)));
-        const idsAhora = new Set((c.lineas || []).map(l => String(l.linea_id)));
-        const entran = prev ? (c.lineas || []).filter(l => !idsAntes.has(String(l.linea_id))) : [];
-        const salen = prev ? (prev.lineas || []).filter(l => !idsAhora.has(String(l.linea_id))) : [];
-        conDiff.push({ ...c, entran, salen });
-      });
-    }
-    const porDia = new Map();
-    for (const c of conDiff) {
-      if (linea && !(c.lineas || []).some(l => String(l.linea_id) === String(linea))) continue;
-      if (!porDia.has(c.fecha)) porDia.set(c.fecha, []);
-      porDia.get(c.fecha).push(c);
-    }
-    return [...porDia.keys()].sort().reverse().map(fecha => ({
-      fecha,
-      cortes: porDia.get(fecha).sort((a, b) => new Date(a.desde) - new Date(b.desde))
-    }));
+    return (cambios || []).map(d => {
+      const lineas = (d.lineas || []).map(l => {
+        let tramos = (l.tramos || []).slice().sort((a, b) => new Date(a.desde) - new Date(b.desde));
+        if (linea) tramos = tramos.filter(t => String(t.linea_id) === String(linea));
+        const claveU = String(l.clave || '').toUpperCase();
+        return {
+          clave: l.clave,
+          label: (claveU === 'EMPAQUE' || claveU === 'SUBPRODUCTO' || /^LÍNEA\b/i.test(claveU))
+            ? claveU.replace(/\s+/g, ' ') : `LÍNEA ${l.clave}`,
+          tramos: tramos.map(t => ({
+            ...t,
+            etiqueta: [t.especie, t.producto].filter(Boolean).join(' · ') || t.nombre || '',
+            sinCierre: !t.hasta && d.fecha !== hoy,
+            mins: t.hasta
+              ? Math.max(0, Math.round((new Date(t.hasta) - new Date(t.desde)) / 60000))
+              : (d.fecha === hoy ? Math.max(0, Math.round((Date.now() - new Date(t.desde)) / 60000)) : null)
+          }))
+        };
+      }).filter(l => l.tramos.length);
+      return { fecha: d.fecha, lineas };
+    }).filter(d => d.lineas.length);
   }, [cambios, linea]);
 
   return (
@@ -444,44 +436,24 @@ export default function Analisis({ onClose }) {
             <div className="pro-dia" key={d.fecha}>
               <div className="pro-dia-h">
                 <b>{diaLarga(d.fecha)}</b>
-                <small>{d.cortes.length} {d.cortes.length === 1 ? 'cambio' : 'cambios'}</small>
+                <small>{d.lineas.length} {d.lineas.length === 1 ? 'línea' : 'líneas'}</small>
               </div>
-              {d.cortes.map(c => {
-                const sinCierre = !c.hasta && c.fecha !== hoy;
-                const mins = c.minutos != null ? c.minutos
-                  : (!c.hasta && !sinCierre ? Math.max(0, Math.round((Date.now() - new Date(c.desde)) / 60000)) : null);
-                return (
-                <div className={`pro-corte ${sinCierre ? 'abierto' : ''}`} key={c.id}>
-                  <div className="pro-corte-h">
-                    <b>{hhmm(c.desde)} – {c.hasta ? hhmm(c.hasta) : (sinCierre ? 'sin cierre' : 'en curso')}</b>
-                    <span className="pro-turno">{c.turno}</span>
-                    <small>
-                      {mins != null ? fmt(mins) : ''}
-                      {mins != null && c.perdidos > 0 ? ' · ' : ''}
-                      {c.perdidos > 0 ? `${fmt(c.perdidos)} perdidos` : ''}
-                    </small>
-                  </div>
-                  {(c.entran.length > 0 || c.salen.length > 0) && (
-                    <div className="pro-diff">
-                      {c.entran.length > 0 && <span className="entra">entra {c.entran.map(l => l.nombre).join(', ')}</span>}
-                      {c.salen.length > 0 && <span className="sale">sale {c.salen.map(l => l.nombre).join(', ')}</span>}
-                    </div>
-                  )}
-                  <div className="pro-lineas">
-                    {(c.lineas || []).map(l => {
-                      const esp = [l.especie, l.producto].filter(Boolean).join(' · ');
-                      return (
-                        <div className="pro-linea" key={String(l.linea_id)}>
-                          <b>{l.nombre}</b>
-                          <small>{l.maquinas} máquinas{esp ? ` · ${esp}` : ''}</small>
-                        </div>
-                      );
-                    })}
-                    {!(c.lineas || []).length && <span className="an-dim">sin líneas armadas</span>}
+              {d.lineas.map(l => (
+                <div className="pro-grupo" key={l.clave}>
+                  <div className="pro-grupo-h">{l.label}</div>
+                  <div className="pro-tramos">
+                    {l.tramos.map((t, i) => (
+                      <div className={`pro-tramo ${t.sinCierre ? 'abierto' : ''}`} key={`${t.desde}-${i}`}>
+                        <b className="pro-horas">
+                          {hhmm(t.desde)} – {t.hasta ? hhmm(t.hasta) : (t.sinCierre ? 'sin cierre' : 'en curso')}
+                        </b>
+                        <span className="pro-prod">{t.etiqueta || '—'}</span>
+                        {t.mins != null && <small>{fmt(t.mins)}</small>}
+                      </div>
+                    ))}
                   </div>
                 </div>
-                );
-              })}
+              ))}
             </div>
           ))}
         </section>

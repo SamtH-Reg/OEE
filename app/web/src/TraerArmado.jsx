@@ -88,36 +88,34 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
   const slug = (t) => norm(t).replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const opCorta = (op) => (/MECANIZAD/i.test(norm(op)) ? 'MECANIZADA' : 'MANUAL');
 
-  // arma la tabla que se muestra: cada línea de la asistencia del día da una línea
-  // NUEVA del tablero con su clave, especie y operación (LÍNEA A · MERLUZA DE COLA ·
-  // MANUAL). No se buscan líneas de armados anteriores ni se calzan por
-  // especie/producto: manda la asistencia del día. EMPAQUE también sale de la
-  // asistencia: línea "EMPAQUE" con sus secciones (EMPAQUE 1, EMPAQUE 2…), sin
-  // equipos de días anteriores (túnel, loteadoras).
+  // arma la tabla que se muestra: cada línea de la asistencia es su CLAVE (1, 2, 3,
+  // EMPAQUE, SUBPRODUCTO…). La línea del tablero se busca por su clave: si el
+  // producto cambia a media jornada se actualiza la misma línea (nombre, especie,
+  // producto, secciones), no se crea otra.
   function cruzar(filasAsis) {
     return filasAsis.map(f => {
       const clave = String(f.clave || f.linea || '').trim().toUpperCase();
       const esp = String(f.especie || '').trim().toUpperCase();
       const prod = String(f.producto || '').trim().toUpperCase();
       const op = opCorta(f.operacion);
-      const crear = (esp && prod)
+      const esServ = clave === 'EMPAQUE' || clave === 'SUBPRODUCTO';
+      const ok = esServ || (esp && prod);
+      const nombre = esServ ? clave : `LÍNEA ${clave} · ${esp} · ${op}`.slice(0, 90);
+      const actual = (lineas || []).find(l => String(l.clave || '').toUpperCase() === clave) || null;
+      const crear = (!actual && ok)
         ? {
-            codigo: `L${clave}-${slug(esp)}-${slug(op)}`.slice(0, 60),
-            nombre: `LÍNEA ${clave} · ${esp} · ${op}`.slice(0, 90),
-            especie: esp,
-            producto: prod
+            codigo: esServ ? clave : (`L${clave}-${slug(esp)}-${slug(op)}`).slice(0, 60),
+            nombre, especie: esp || null, producto: prod || null, clave
           }
-        : ((clave === 'EMPAQUE' || clave === 'SUBPRODUCTO')
-            ? { codigo: clave, nombre: clave, especie: null, producto: null }
-            : null);
+        : null;
       return {
         ...f,
         clave,
-        nombre: crear ? crear.nombre : `Línea ${clave}`,
-        linea_id: null,
+        nombre,
+        linea_id: actual ? actual.linea_id : null,
         crear,
         maquina_id: null,
-        enSistema: !!crear
+        enSistema: ok
       };
     });
   }
@@ -177,52 +175,34 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     setGuardando(true);
     setError(null);
     try {
-      // Cada tramo lleva SUS líneas, con la especie/producto/operación de esa hora:
-      // un cambio de producto a media jornada usa (o crea) la línea de ese producto.
-      // conjunto de líneas activas por tramo: lo que marca cada tramo reemplaza a la
-      // línea anterior de esa misma clave (cambio de producto a media jornada)
+      // Tramos por línea (cambios de producto en el día): a cada hora se manda el
+      // conjunto de líneas activas con su especie/producto/operación según el
+      // detalle de la asistencia. El servidor guarda los tramos de cada línea.
       const activas = new Map();
-      const codigosConocidos = new Set([
-        ...(lineas || []).map(l => l.codigo),
-        ...lineasOk.map(x => x.crear?.codigo).filter(Boolean)
-      ]);
-      const iniciosEnvio = (datos?.inicios || []).map(i => {
-        const nuevos = [];
+      const tramosEnvio = (datos?.inicios || []).map(i => {
         for (const c of (i.lineas || [])) {
           const clave = String(c).toUpperCase();
-          const dia = lineasOk.find(x => x.clave === clave);
           const d = (i.detalle || []).find(x => String(x.linea).toUpperCase() === clave) || null;
-          // sin detalle en este tramo: sigue la línea que ya estaba activa (o la del día)
-          if (!d) {
-            if (!activas.has(clave) && dia?.crear) activas.set(clave, dia.crear.codigo);
-            continue;
-          }
           if (clave === 'EMPAQUE' || clave === 'SUBPRODUCTO') {
-            if (dia?.crear) activas.set(clave, dia.crear.codigo);
+            activas.set(clave, { clave, especie: null, producto: null, operacion: null });
             continue;
           }
-          const esp = d.especie || null;
-          if (!esp) {
-            if (!activas.has(clave) && dia?.crear) activas.set(clave, dia.crear.codigo);
-            continue;
+          if (d && d.especie) {
+            activas.set(clave, { clave, especie: d.especie || null, producto: d.producto || null,
+                                 operacion: d.operacion || null });
           }
-          // la línea del tramo sale de SU especie y operación (cambia a media jornada)
-          const op = opCorta(d.operacion);
-          const codigo = `L${clave}-${slug(norm(esp))}-${slug(op)}`.slice(0, 60);
-          activas.set(clave, codigo);
-          if (!codigosConocidos.has(codigo) && !nuevos.some(n => n.codigo === codigo)) {
-            nuevos.push({ codigo, nombre: `LÍNEA ${clave} · ${String(esp).toUpperCase()} · ${op}`.slice(0, 90),
-                          especie: esp, producto: d.producto || null });
-          }
+          // sin detalle en este tramo sigue lo que ya estaba activo
         }
-        return { iso: i.iso, especie: i.especie || null, lineas: [...activas.values()], nuevos };
+        return { iso: i.iso, lineas: [...activas.values()] };
       });
       const r = await api.cargarArmado(
-        lineasOk.map(f => ({ linea_id: f.linea_id, crear: f.crear || null, personas: f.personas,
+        lineasOk.map(f => ({ clave: f.clave, linea_id: f.linea_id, crear: f.crear || null,
+                             especie: f.especie || null, producto: f.producto || null,
+                             operacion: f.operacion || null, personas: f.personas,
                              funciones: f.funciones, detalle: f.detalle || null })),
         maqsOk.map(f => ({ maquina_id: f.maquina_id, personas: f.personas })),
         true,         // las funciones quedan como equipos (secciones) de la línea
-        iniciosEnvio,
+        tramosEnvio,
         datos?.especie || null
       );
       const ids = [...new Set((r?.lineas || []).map(x => x.linea_id).filter(Boolean))];
@@ -238,9 +218,13 @@ export default function TraerArmado({ lineas = [], maquinas = [], armadas = [], 
     }
   }
 
-  // Línea del tablero que corresponde a la fila (por id o por código): sirve para
-  // saber si ya existe, cuánta gente tiene hoy y si ya está armada en el turno.
+  // Línea del tablero que corresponde a la fila: por su CLAVE (una línea por clave),
+  // si no, por id o por código; sirve para saber si existe, su gente y si está armada.
   const lineaDe = (f) => {
+    if (f.clave) {
+      const l = (lineas || []).find(x => String(x.clave || '').toUpperCase() === String(f.clave).toUpperCase());
+      if (l) return l;
+    }
     if (f.linea_id) return lineas.find(l => l.linea_id === f.linea_id) || null;
     if (f.crear?.codigo) return lineas.find(l => l.codigo === f.crear.codigo) || null;
     return null;
