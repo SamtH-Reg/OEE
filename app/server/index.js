@@ -649,6 +649,18 @@ app.get('/api/lineas', async () => {
            conexiones: conexiones.rows, funciones: funciones.rows };
 });
 
+// Orden del flujo de las líneas de HG (producto HG): grupos de secciones por etapa;
+// las de una misma etapa comparten columna y se reparten en ramas.
+const ORDEN_HG = [
+  ['DESPARASITADO'],
+  ['ABASTECIMIENTO', 'CLASIFICADO MP'],
+  ['DESCABEZADO', 'ORDENADO', 'LIMPIEZA'],
+  ['CALIBRADO', 'MOLDEO'],
+  ['DOSIFICADO', 'APOYO'],
+  ['PALETIZADO'],
+  ['ARMADO DE CAJAS']
+];
+
 // Armado del día desde la asistencia: deja la dotación de cada línea y sus funciones.
 // El que arma el proceso es el tablero (mismas líneas del turno), acá sólo se graban
 // las personas para que los indicadores salgan con la gente real del día.
@@ -806,40 +818,73 @@ app.put('/api/lineas/armado', async (req, reply) => {
                    especie_id = excluded.especie_id, producto_id = excluded.producto_id
             returning id, codigo`, [area, codigos, nombres, cortos, gentes, espIds, prodIds]);
           const idPorCodigo = new Map(ups.rows.map((r) => [r.codigo, r.id]));
-          for (const c of codigos) {
-            const mid = idPorCodigo.get(c);
-            if (mid) seccionIds.push(mid);
+          for (let i = 0; i < codigos.length; i += 1) {
+            const mid = idPorCodigo.get(codigos[i]);
+            if (mid) seccionIds.push({ id: mid, nombre: lista[i].nombre });
           }
         }
 
+        // En las líneas de HG las secciones van en el orden del flujo, por etapas
+        // (las de la misma etapa comparten columna y se reparten en ramas):
+        // DESPARASITADO → ABASTECIMIENTO/CLASIFICADO MP → DESCABEZADO/ORDENADO/LIMPIEZA
+        // → CALIBRADO/MOLDEO → DOSIFICADO/APOYO → PALETIZADO → ARMADO DE CAJAS.
+        const esHG = lista.length > 0 && lista.every((x) => String(x.producto || '').toUpperCase() === 'HG');
         // Rearma una línea: sus equipos propios (eventualidades primero, después
         // tríos y el resto en su orden) + las secciones al final.
-        const rearmar = async (lineaId, secIds) => {
+        const rearmar = async (lineaId, secs, hg) => {
           const actuales = (await q(`select lm.maquina_id, m.nombre_corto, m.codigo, lm.detiene_linea
                                        from linea_maquinas lm join maquinas m on m.id = lm.maquina_id
                                       where lm.linea_id = $1 order by lm.posicion, lm.rama`, [lineaId])).rows;
           const propias = actuales.filter((x) => !/^SEC-/i.test(x.codigo || ''));
-          const ordenadas = [
+          const propiasOrden = [
             ...propias.filter((x) => /^EVENTUALIDAD/i.test(x.nombre_corto)),
             ...propias.filter((x) => /^TRIO\b/i.test(x.nombre_corto)),
             ...propias.filter((x) => !/^EVENTUALIDAD/i.test(x.nombre_corto) && !/^TRIO\b/i.test(x.nombre_corto))
           ];
-          const candidatos = [...ordenadas, ...secIds.map((mid) => ({ maquina_id: mid, detiene_linea: false }))];
-          const vistos = new Set();
-          const finales = candidatos.filter((x) => (vistos.has(x.maquina_id) ? false : (vistos.add(x.maquina_id), true)));
-          const idsFinal = finales.map((x) => x.maquina_id);
+          let filas;
+          if (hg) {
+            const normN = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+            const etapa = new Map();
+            ORDEN_HG.forEach((grupo, gi) => grupo.forEach((nom, ri) => etapa.set(normN(nom), { pos: gi + 1, rama: ri + 1 })));
+            filas = [];
+            let extra = ORDEN_HG.length;
+            for (const s of secs) {
+              const p = etapa.get(normN(s.nombre));
+              if (p) filas.push({ maquina_id: s.id, pos: p.pos, rama: p.rama, cuello: false });
+              else { extra += 1; filas.push({ maquina_id: s.id, pos: 100 + extra, rama: 1, cuello: false }); }
+            }
+            filas.sort((a, b) => a.pos - b.pos || a.rama - b.rama);
+            // los equipos propios (Eventualidades) van al final, una columna cada uno
+            let maxPos = filas.reduce((m, x) => Math.max(m, x.pos), 0);
+            for (const x of propiasOrden) {
+              maxPos += 1;
+              filas.push({ maquina_id: x.maquina_id, pos: maxPos, rama: 1, cuello: !!x.detiene_linea });
+            }
+          } else {
+            const candidatos = [...propiasOrden, ...secs.map((s) => ({ maquina_id: s.id, detiene_linea: false }))];
+            const vistos = new Set();
+            filas = candidatos
+              .filter((x) => (vistos.has(x.maquina_id) ? false : (vistos.add(x.maquina_id), true)))
+              .map((x, i) => ({ maquina_id: x.maquina_id, pos: i + 1, rama: 1, cuello: !!x.detiene_linea }));
+          }
+          const idsFinal = filas.map((x) => x.maquina_id);
           await q('delete from linea_maquinas where linea_id = $1', [lineaId]);
           await q(`delete from linea_conexiones where linea_id = $1
                     and (not (desde_maquina_id = any($2::int[])) or not (hasta_maquina_id = any($2::int[])))`,
             [lineaId, idsFinal]);
+          // el fin de línea es la última columna (mayor posicion)
+          const maxP = filas.reduce((m, x) => Math.max(m, x.pos), 0);
           await q(`insert into linea_maquinas (linea_id, maquina_id, posicion, rama, detiene_linea, fin_linea)
-                   select $1, t.mid, t.pos, 1, t.cuello, t.fin
-                     from unnest($2::int[], $3::int[], $4::bool[], $5::bool[]) as t(mid, pos, cuello, fin)`,
-            [lineaId, idsFinal, idsFinal.map((_, i) => i + 1), finales.map((x) => !!x.detiene_linea),
-             finales.map((_, i) => i === finales.length - 1)]);
+                   select $1, t.mid, t.pos, t.rama, t.cuello, t.fin
+                     from unnest($2::int[], $3::int[], $4::int[], $5::bool[], $6::bool[])
+                       as t(mid, pos, rama, cuello, fin)`,
+            [lineaId, idsFinal, filas.map((x) => x.pos), filas.map((x) => x.rama),
+             filas.map((x) => !!x.cuello), filas.map((x) => x.pos === maxP)]);
         };
 
-        await rearmar(id, seccionIds);
+        // cada línea armada tiene su tarjeta de Eventualidades
+        await q('select fn_asegurar_eventualidades($1)', [id]);
+        await rearmar(id, seccionIds, esHG);
       }
 
       hechas.push({ linea_id: id, personas });
