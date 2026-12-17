@@ -650,11 +650,11 @@ app.get('/api/lineas', async () => {
 });
 
 // Orden del flujo de las líneas de HG (producto HG): grupos de secciones por etapa;
-// las de una misma etapa comparten columna y se reparten en ramas.
+// las de una misma etapa comparten columna y se reparten en ramas. La tarjeta de
+// Eventualidades (equipo propio) va primero, en su propia columna.
 const ORDEN_HG = [
-  ['DESPARASITADO'],
   ['ABASTECIMIENTO', 'CLASIFICADO MP'],
-  ['DESCABEZADO', 'ORDENADO', 'LIMPIEZA'],
+  ['DESCABEZADO', 'DESPARASITADO', 'ORDENADO', 'LIMPIEZA'],
   ['CALIBRADO', 'MOLDEO'],
   ['DOSIFICADO', 'APOYO'],
   ['PALETIZADO'],
@@ -847,19 +847,19 @@ app.put('/api/lineas/armado', async (req, reply) => {
             const etapa = new Map();
             ORDEN_HG.forEach((grupo, gi) => grupo.forEach((nom, ri) => etapa.set(normN(nom), { pos: gi + 1, rama: ri + 1 })));
             filas = [];
-            let extra = ORDEN_HG.length;
+            // los equipos propios (Eventualidades) van al inicio, una columna cada uno
+            let base = 0;
+            for (const x of propiasOrden) {
+              base += 1;
+              filas.push({ maquina_id: x.maquina_id, pos: base, rama: 1, cuello: !!x.detiene_linea });
+            }
+            let extra = base + ORDEN_HG.length;
             for (const s of secs) {
               const p = etapa.get(normN(s.nombre));
-              if (p) filas.push({ maquina_id: s.id, pos: p.pos, rama: p.rama, cuello: false });
+              if (p) filas.push({ maquina_id: s.id, pos: base + p.pos, rama: p.rama, cuello: false });
               else { extra += 1; filas.push({ maquina_id: s.id, pos: 100 + extra, rama: 1, cuello: false }); }
             }
             filas.sort((a, b) => a.pos - b.pos || a.rama - b.rama);
-            // los equipos propios (Eventualidades) van al final, una columna cada uno
-            let maxPos = filas.reduce((m, x) => Math.max(m, x.pos), 0);
-            for (const x of propiasOrden) {
-              maxPos += 1;
-              filas.push({ maquina_id: x.maquina_id, pos: maxPos, rama: 1, cuello: !!x.detiene_linea });
-            }
           } else {
             const candidatos = [...propiasOrden, ...secs.map((s) => ({ maquina_id: s.id, detiene_linea: false }))];
             const vistos = new Set();
