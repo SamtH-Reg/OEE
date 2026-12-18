@@ -473,39 +473,17 @@ app.get('/api/asistencia', async (req, reply) => {
       }).filter((e) => e.personas > 0);
     } catch { equipos = []; }
 
-    // Horas de inicio de los tramos de proceso del día: la asistencia marca un
-    // proceso_inicio por tramo (cambio de proceso a media jornada). Se toman los
-    // tramos con gente significativa (>= 10 % del día) y se abren como cortes.
+    // Tramos del día y detalle por línea: se arman más abajo con el detalle por
+    // operación (asistencia_detalle_op) y los «activos» (último tramo por persona).
     let inicios = [];
-    try {
-      let ri = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_tramos`,
-        { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
-      if (!ri.ok) ri = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_inicios`,
-        { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
-      if (ri.ok) {
-        const fi = await ri.json();
-        const totalIni = fi.reduce((a, f) => a + (Number(f.personas) || 0), 0);
-        const umbral = Math.max(10, Math.round(totalIni * 0.1));
-        inicios = fi.filter((f) => (Number(f.personas) || 0) >= umbral).map((f) => {
-          const h = String(f.hora || '');
-          return {
-            hora: h.slice(11, 16),
-            iso: `${h.slice(0, 10)}T${h.slice(11, 16)}:00-03:00`,
-            personas: Number(f.personas) || 0,
-            lineas: String(f.lineas || '').split(',').filter(Boolean),
-            especie: f.especie || null
-          };
-        });
-      }
-    } catch { inicios = []; }
+    let detallePorLinea = {};
+    let activosPorLinea = {};
 
     // la especie marca las áreas de producción: las líneas sin especie (servicios,
     // materia prima, subproducto) quedan fuera del armado
     let especies = {};
     try { especies = (await personasConEspecie(fecha)).especies || {}; } catch { especies = {}; }
-    // detalle por línea del ÚLTIMO tramo: función + especie + producto + personas
-    let detallePorLinea = {};
-    const tramoDetalle = {};
+    // detalle por línea, tramos e «activos» (último tramo de cada persona)
     try {
       let rd = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_detalle_op`,
         { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
@@ -515,48 +493,56 @@ app.get('/api/asistencia', async (req, reply) => {
       }
       if (rd.ok) {
         const fd = await rd.json();
-        // por línea: el último tramo con gente significativa (>= 10 % de la línea);
-        // los arranques chicos de unas pocas personas no definen las secciones
-        const porLineaTramo = new Map();
+        // personas por hora de inicio (tramos) y detalle de cada tramo
+        const porHora = new Map();
         for (const x of fd) {
           const k = String(x.linea || '').trim().toUpperCase();
-          const t = String(x.tramo);
-          if (!porLineaTramo.has(k)) porLineaTramo.set(k, new Map());
-          const m = porLineaTramo.get(k);
-          m.set(t, (m.get(t) || 0) + (Number(x.personas) || 0));
-          // detalle por tramo (todas las líneas de esa hora)
           const hh = String(x.tramo || '').slice(11, 16);
-          if (hh) {
-            if (!tramoDetalle[hh]) tramoDetalle[hh] = [];
-            if (!tramoDetalle[hh].some((z) => z.linea === k)) {
-              tramoDetalle[hh].push({ linea: k, especie: x.especie || null,
-                producto: x.producto || null, operacion: x.operacion || null });
-            }
+          if (!hh) continue;
+          if (!porHora.has(hh)) porHora.set(hh, { personas: 0, lineas: new Set(), especies: new Map(), detalle: [] });
+          const h = porHora.get(hh);
+          h.personas += Number(x.personas) || 0;
+          h.lineas.add(k);
+          if (x.especie) h.especies.set(x.especie, (h.especies.get(x.especie) || 0) + (Number(x.personas) || 0));
+          if (!h.detalle.some((z) => z.linea === k)) {
+            h.detalle.push({ linea: k, especie: x.especie || null, producto: x.producto || null,
+                             operacion: x.operacion || null });
           }
         }
-        const ultimo = {};
-        for (const [k, m] of porLineaTramo) {
-          // el tramo principal manda: el último que tenga al menos la mitad de la gente
-          // del tramo más grande (los arranques chicos de 2–8 personas no cuentan)
-          const maxTramo = Math.max(...m.values());
-          const umbral = Math.max(1, Math.ceil(maxTramo * 0.5));
-          const validos = [...m.entries()].filter(([, p]) => p >= umbral).map(([t]) => t).sort();
-          ultimo[k] = validos[validos.length - 1] || [...m.keys()].sort().pop();
-        }
-        for (const x of fd) {
-          const k = String(x.linea || '').trim().toUpperCase();
-          if (String(x.tramo) !== String(ultimo[k])) continue;
-          const fila = {
-            nombre: String(x.funcion || '').trim().toUpperCase() || 'SIN FUNCIÓN',
-            personas: Number(x.personas) || 0,
-            especie: x.especie || null,
-            producto: x.producto || null,
-            operacion: x.operacion || null
-          };
-          const arr = (detallePorLinea[k] = detallePorLinea[k] || []);
-          arr.push(fila);
-          if (fila.operacion && !arr.operacion) arr.operacion = fila.operacion;
-        }
+        // tramos del día: horas donde cambia gente/proceso (>= 5 personas; los
+        // arranques sueltos de 1–3 personas no son un cambio de proceso)
+        inicios = [...porHora.entries()]
+          .filter(([, h]) => h.personas >= 5)
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([hh, h]) => ({
+            hora: hh,
+            iso: `${fecha}T${hh}:00-03:00`,
+            personas: h.personas,
+            lineas: [...h.lineas],
+            especie: [...h.especies.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null,
+            detalle: h.detalle
+          }));
+
+        // Activos: el último tramo de cada persona (estado «Activo» del registro de
+        // UCO); la dotación y las secciones de la línea son las de esa gente.
+        try {
+          const ra = await fetch(`${ASIS_URL}/rest/v1/rpc/asistencia_activos`,
+            { method: 'POST', headers: cab, body: JSON.stringify({ p_fecha: fecha }) });
+          if (ra.ok) {
+            const fa = await ra.json();
+            for (const x of (Array.isArray(fa) ? fa : [])) {
+              const k = String(x.linea || '').trim().toUpperCase();
+              const a = (activosPorLinea[k] = activosPorLinea[k] || { personas: 0, detalle: [] });
+              a.personas = Math.max(a.personas, Number(x.personas_linea) || 0);
+              a.detalle.push({
+                nombre: String(x.funcion || '').trim().toUpperCase() || 'SIN FUNCIÓN',
+                personas: Number(x.personas) || 0,
+                especie: x.especie || null, producto: x.producto || null, operacion: x.operacion || null
+              });
+            }
+          }
+        } catch { activosPorLinea = {}; }
+        for (const k of Object.keys(activosPorLinea)) detallePorLinea[k] = activosPorLinea[k].detalle;
 
         // Qué funciones corresponden al producto según el catálogo de producción de
         // UCO: p. ej. FILETE no tiene DESPARASITADO ni DESCABEZADO (eso es de HG),
@@ -594,8 +580,11 @@ app.get('/api/asistencia', async (req, reply) => {
       }
     } catch { detallePorLinea = {}; }
 
+    const hayActivos = Object.keys(activosPorLinea).length > 0;
     const lineas = [...porLinea.values()]
+      .filter((l) => !hayActivos || activosPorLinea[l.linea])
       .map((l) => {
+        const act = activosPorLinea[l.linea] || null;
         const det = detallePorLinea[l.linea] || null;
         const porProd = new Map();
         const porEsp = new Map();
@@ -607,8 +596,9 @@ app.get('/api/asistencia', async (req, reply) => {
         // la especie sale del detalle del tramo vigente (la de más gente); el mapa
         // por línea puede quedar con la especie vieja cuando la línea cambió de producto
         const especieDet = [...porEsp.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
-        const operacion = (det && det.operacion) || null;
-        return { ...l, especie: especieDet || especies[l.linea] || null, producto, operacion, detalle: det };
+        const operacion = (det || []).map((x) => x.operacion).find(Boolean) || null;
+        return { ...l, personas: act ? act.personas : l.personas,
+                 especie: especieDet || especies[l.linea] || null, producto, operacion, detalle: det };
       })
       .sort((a, b) => a.linea.localeCompare(b.linea));
     // especie del día: la de la línea con más gente (para marcarla en las líneas armadas)
@@ -618,10 +608,6 @@ app.get('/api/asistencia', async (req, reply) => {
 
     // la hora de inicio del proceso es el primer tramo con gente (no el min() de la
     // asistencia, que puede ser una marcación aislada de madrugada)
-    // a cada tramo se le pega el detalle por línea de esa hora
-    for (const ini of inicios) {
-      ini.detalle = tramoDetalle[ini.hora] || null;
-    }
     const inicioReal = inicios.length ? inicios[0].iso : inicio;
     // hora de término que informa la asistencia (P. Término): con eso se cierra el
     // corte cuando el proceso ya terminó (si todavía no llegó, no se toca)
@@ -2677,13 +2663,28 @@ app.get('/api/analisis/procesos', async (req) => {
     }
     return out2;
   };
-  const out = [...dias.keys()].sort().reverse().map((fecha) => ({
-    fecha,
-    lineas: [...dias.get(fecha).values()]
-      .map((l) => ({ ...l, tramos: colapsar(l.tramos.slice().sort((a, b) => new Date(a.desde) - new Date(b.desde))) }))
-      .sort((a, b) => String(a.clave).localeCompare(String(b.clave), 'es', { numeric: true }))
-  }));
-  return { dias: out };
+  // el último tramo (sin hasta) se cierra con el término de la asistencia cuando
+  // esa hora ya pasó; si todavía es futura queda en curso
+  const finCache = new Map();
+  const finDe = async (fecha) => {
+    if (!finCache.has(fecha)) finCache.set(fecha, await finAsistencia(fecha));
+    return finCache.get(fecha);
+  };
+  const ahoraMs = Date.now();
+  const porDia = [];
+  for (const fecha of [...dias.keys()].sort().reverse()) {
+    const fin = await finDe(fecha);
+    const lineasDia = [];
+    for (const l of dias.get(fecha).values()) {
+      const tramos = l.tramos.slice().sort((a, b) => new Date(a.desde) - new Date(b.desde));
+      const ult = tramos[tramos.length - 1];
+      if (ult && !ult.hasta && fin && new Date(fin).getTime() <= ahoraMs) ult.hasta = fin;
+      lineasDia.push({ ...l, tramos: colapsar(tramos) });
+    }
+    lineasDia.sort((a, b) => String(a.clave).localeCompare(String(b.clave), 'es', { numeric: true }));
+    porDia.push({ fecha, lineas: lineasDia });
+  }
+  return { dias: porDia };
 });
 
 // Panel de análisis: resumen, Pareto por causa, por equipo, por línea, por día,
