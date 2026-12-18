@@ -977,17 +977,13 @@ app.put('/api/lineas/armado', async (req, reply) => {
       const tt = await q('select id from turnos where id = fn_turno_para(now())');
       const turnoId = tt.rows[0]?.id || null;
       if (turnoId) {
-        await q('delete from turno_linea_tramos where turno_id = $1', [turnoId]);
-        let primeraIso = null;
-        let n = 0;
-        for (let i = 0; i < tramosIn.length; i += 1) {
-          const tr = tramosIn[i];
-          const hasta = i + 1 < tramosIn.length ? tramosIn[i + 1].iso : null;
+        // Se juntan por clave los tramos que CAMBIAN de especie/producto: si la
+        // línea sigue con el mismo producto no se abre otro tramo (el anterior sigue).
+        const porClave = new Map();
+        for (const tr of tramosIn) {
           for (const l of tr.lineas) {
             const clave = String(l?.clave || '').trim().toUpperCase();
             if (!clave) continue;
-            const lineaId = await resolverClave(clave, l);
-            if (!lineaId) continue;
             const esp = l?.especie ? String(l.especie).trim() : null;
             const prod = l?.producto ? String(l.producto).trim() : null;
             const espId = esp ? await idEspecieCat(esp) : null;
@@ -995,14 +991,30 @@ app.put('/api/lineas/armado', async (req, reply) => {
             const esServ = clave === 'EMPAQUE' || clave === 'SUBPRODUCTO';
             const op = /MECANIZAD/i.test(String(l?.operacion || '')) ? 'MECANIZADA' : 'MANUAL';
             const nombre = esServ ? clave : `LÍNEA ${clave} · ${String(esp || '').toUpperCase()} · ${op}`.slice(0, 90);
+            if (!porClave.has(clave)) porClave.set(clave, []);
+            const arr = porClave.get(clave);
+            const prev = arr[arr.length - 1];
+            if (prev && prev.espId === espId && prev.prodId === prodId && prev.nombre === nombre) continue;
+            arr.push({ iso: tr.iso, espId, prodId, nombre, especie: esp, producto: prod, operacion: l?.operacion || null });
+          }
+        }
+        await q('delete from turno_linea_tramos where turno_id = $1', [turnoId]);
+        let primeraIso = null;
+        let n = 0;
+        for (const [clave, arr] of porClave.entries()) {
+          for (let j = 0; j < arr.length; j += 1) {
+            const t = arr[j];
+            const lineaId = await resolverClave(clave, t);
+            if (!lineaId) continue;
+            const hasta = j + 1 < arr.length ? arr[j + 1].iso : null;
             await q(`insert into turno_linea_tramos (turno_id, linea_id, clave, desde, hasta, especie_id, producto_id, nombre)
                      values ($1, $2, $3, $4, $5, $6, $7, $8)
                      on conflict (turno_id, linea_id, desde) do update
                        set hasta = excluded.hasta, especie_id = excluded.especie_id,
                            producto_id = excluded.producto_id, nombre = excluded.nombre, clave = excluded.clave`,
-              [turnoId, lineaId, clave, tr.iso, hasta, espId, prodId, nombre]);
+              [turnoId, lineaId, clave, t.iso, hasta, t.espId, t.prodId, t.nombre]);
             n += 1;
-            if (!primeraIso) primeraIso = tr.iso;
+            if (!primeraIso || t.iso < primeraIso) primeraIso = t.iso;
           }
         }
         cortes = n;
@@ -2124,7 +2136,7 @@ app.get('/api/monitor', async () => {
                       where t.id = fn_turno_para(now())`);
   const turno = t.rows[0] || null;
   const ahora = new Date().toISOString();
-  if (!turno) return { turno: null, paradas: [], ahora };
+  if (!turno) return { turno: null, paradas: [], cortes: [], tramos: [], ahora };
   const p = await q(`
     select p.id, p.maquina_id, m.nombre_corto as maquina,
            c.descripcion as causa, c.es_planificada, c.fuera_servicio, p.estado,
@@ -2163,7 +2175,17 @@ app.get('/api/monitor', async () => {
       ) u on true
      where c.turno_id = $1
      order by c.desde desc`, [turno.id]);
-  return { turno, paradas: p.rows, cortes: c.rows, ahora };
+  // Tramos por línea del turno (historial de cortes de hora: 08:00 Jibia →
+  // 11:45 Cojinoba…): viajan al tablero para mostrarlos junto a la línea.
+  const tr = await q(`
+    select x.clave, x.linea_id, x.desde, x.hasta, x.nombre,
+           e.nombre as especie, p.nombre as producto
+      from turno_linea_tramos x
+      left join especies e on e.id = x.especie_id
+      left join productos p on p.id = x.producto_id
+     where x.turno_id = $1
+     order by x.clave, x.desde`, [turno.id]);
+  return { turno, paradas: p.rows, cortes: c.rows, tramos: tr.rows, ahora };
 });
 
 // Archivar / desarchivar un proceso (deja de aparecer en el selector del turno)

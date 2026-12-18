@@ -999,14 +999,31 @@ export default function App({ usuario, onSalir }) {
     ? null
     : lineas.find(l => l.linea_id === sel);
 
+  // Historial de cortes de hora de la línea (tramos del turno): si cambió de
+  // producto, "08:00–11:45 Jibia · Subproductos → 11:45–ahora Cojinoba moteada · HGT".
+  // Los tramos seguidos con el mismo producto se juntan en uno.
+  const textosTramo = (l) => {
+    const out = [];
+    for (const t of (monitor?.tramos || [])) {
+      if (String(t.clave || '').toUpperCase() !== String(l.clave || '').toUpperCase()) continue;
+      const et = [t.especie, t.producto].filter(Boolean).join(' · ') || t.nombre || '';
+      const prev = out[out.length - 1];
+      if (prev && prev.et === et) { prev.hasta = t.hasta; continue; }
+      out.push({ ...t, et });
+    }
+    return out.map(t => ({ ...t, txt: `${hhmm(t.desde)}${t.hasta ? `–${hhmm(t.hasta)}` : '–ahora'} ${t.et}`.trim() }));
+  };
+
   // ---- datos del monitor (sólo lectura) ----
   const filasMonitor = lineasTurno.map(l => {
     const st = estadoLinea(l);
+    const tramos = textosTramo(l);
     return {
       id: l.linea_id,
       nombre: nombreConProducto(l.nombre, l.producto),
       producto: l.producto || '',
       maquinas: l.maquinas,
+      cambios: tramos.length > 1 ? tramos.map(t => t.txt).join('  →  ') : '',
       estado: st.estado,
       causa: st.causa,
       origen: st.origen,
@@ -2200,6 +2217,20 @@ export default function App({ usuario, onSalir }) {
                     </em>
                   )}
                 </div>
+                {(() => {
+                  const tr = textosTramo(lineaActual);
+                  if (tr.length < 2) return null;
+                  return (
+                    <div className="lh-tramos" title="Historial de cortes de hora de la línea (hoy)">
+                      {tr.map((t) => (
+                        <span key={String(t.desde)} className={`lh-tramo ${t.hasta ? '' : 'on'}`}>
+                          <b>{hhmm(t.desde)}{t.hasta ? `–${hhmm(t.hasta)}` : '–ahora'}</b>
+                          {' '}{[t.especie, t.producto].filter(Boolean).join(' · ') || t.nombre}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
                 <span>
                   {estadoLinea(lineaActual).estado === 'operando'
                     ? 'Línea operando'
@@ -2326,7 +2357,10 @@ export default function App({ usuario, onSalir }) {
               <div className="mon-ahora">
                 {filasMonitor.map(f => (
                   <div key={f.id} className={`mon-fila ${f.estado}`}>
-                    <span className="mon-nombre">{f.nombre}</span>
+                    <span className="mon-nombre">
+                      {f.nombre}
+                      {f.cambios && <small className="mon-cambio">{f.cambios}</small>}
+                    </span>
                     <span className="mon-pista"><i /></span>
                     <span className="mon-estado">
                       <b>{f.estado === 'operando' ? 'Operando' : f.estado === 'detenida' ? 'Parada total' : 'Parada parcial'}</b>

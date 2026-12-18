@@ -2258,3 +2258,16 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .pro-prod{font-weight:650}
 .pro-tramo.abierto .pro-horas{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
 .pro-tramo.abierto .pro-prod{color:var(--accent)}
+
+/* historial de cortes de hora de la línea (tramos) en el monitor y su cabecera */
+.mon-nombre{display:flex;flex-direction:column;gap:3px}
+.mon-cambio{font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:.1px}
+.mon-fila.detenida .mon-cambio,.mon-fila.parcial .mon-cambio{color:var(--ink);opacity:.75}
+.line-head .lh-tramos{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 2px}
+.line-head .lh-tramo{
+  display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink);
+  background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px 11px;
+}
+.line-head .lh-tramo b{font-size:12px;font-weight:650;color:var(--muted);letter-spacing:0}
+.line-head .lh-tramo.on{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
+.line-head .lh-tramo.on b{color:var(--accent)}
