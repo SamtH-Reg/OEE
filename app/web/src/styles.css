@@ -2175,6 +2175,8 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .gear.con-texto svg{width:22px;height:22px}
 .gear.con-texto:hover{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
 @media (max-width:1220px){ .gear.con-texto span{display:none} .gear.con-texto{width:56px;padding:0} }
+/* con los botones con nombre, el recordatorio de teclas cede espacio en pantallas medianas */
+@media (max-width:1480px){ header{gap:10px;padding:0 14px} header .hint{display:none} }
 
 /* panel del tablero: acciones del proceso siempre a la vista (sin menú oculto) */
 .proc-acciones{display:flex;gap:8px;flex-wrap:wrap;position:static}
@@ -2310,3 +2312,19 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .line-term-item b{font-size:13.5px;color:var(--ink)}
 .line-term-item .lt-dato{font-size:12.5px;color:var(--muted)}
 .line-term-item em{font-style:normal;font-weight:700;color:var(--ink)}
+
+/* panel: sección «Término de proceso» con tarjetas en gris (proceso terminado) */
+.line-item.compacto.terminado-tramo{
+  background:#ECF0F4;border:1px solid #D3DBE3;box-shadow:none;
+}
+.line-item.compacto.terminado-tramo:hover{background:#E2E8EE}
+.line-item.compacto.terminado-tramo .lname b{color:#3E5266;font-size:14px}
+.line-item.compacto.terminado-tramo .lname small{color:#65788B;white-space:normal;line-height:1.35}
+.pill.gris{background:#DCE3EA;color:#42566B}
+
+/* botón para volver a todas las líneas desde la vista de una línea */
+.lh-volver{
+  height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);
+  background:#fff;color:var(--ink);font:600 12.5px inherit;cursor:pointer;white-space:nowrap;
+}
+.lh-volver:hover{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}

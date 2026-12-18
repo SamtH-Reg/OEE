@@ -2169,6 +2169,38 @@ export default function App({ usuario, onSalir }) {
             </>
           )}
 
+          {/* Término de proceso: tramos cerrados por corte de hora (tarjetas grises).
+              Al tocar una se abre el historial de la línea para agregar un corte. */}
+          {(() => {
+            const cerr = (monitor?.tramos || []).filter(t => t.hasta).map(t => ({
+              ...t,
+              min: Math.max(0, Math.round((new Date(t.hasta) - new Date(t.desde)) / 60000)),
+              et: [t.especie, t.producto].filter(Boolean).join(' · ') || t.nombre || ''
+            }));
+            if (!cerr.length) return null;
+            return (
+              <>
+                <div className="side-h">Término de proceso</div>
+                {cerr.map(t => {
+                  const l = lineas.find(x => String(x.clave || '').toUpperCase() === String(t.clave || '').toUpperCase());
+                  const nombreL = l ? l.nombre
+                    : (/^(EMPAQUE|SUBPRODUCTO)$/i.test(String(t.clave || '')) ? String(t.clave).toUpperCase() : `LÍNEA ${t.clave}`);
+                  return (
+                    <button key={`${t.clave}-${t.desde}`} className="line-item compacto terminado-tramo"
+                            onClick={() => { if (l) { setSel(l.linea_id); setTimeline(true); } }}
+                            title="Abrir el historial de la línea para agregar una detención en este tramo">
+                      <span className="lname">
+                        <b>{nombreL}</b>
+                        <small>{t.et} · corte {hhmm(t.hasta)} · {fmtMin(t.min)} trabajado</small>
+                      </span>
+                      <span className="pill gris">TERMINADO</span>
+                    </button>
+                  );
+                })}
+              </>
+            );
+          })()}
+
           {(() => {
             const terminados = (monitor?.cortes || []).filter(c => c.hasta);
             if (!terminados.length) return null;
@@ -2216,6 +2248,13 @@ export default function App({ usuario, onSalir }) {
             <>
               <div className={`line-head ${estadoLinea(lineaActual).estado}`}>
                 <div className="lh-linea">
+                  {procesoId && (
+                    <button className="lh-volver"
+                            onClick={() => { setSel('p:' + procesoId); refrescar(); }}
+                            title="Volver a las líneas del turno">
+                      ← Todas las líneas
+                    </button>
+                  )}
                   <b>{lineaActual.nombre}</b>
                   {(lineaActual.especie || lineaActual.producto) && (
                     <em className="ln-especie">
