@@ -1000,8 +1000,8 @@ export default function App({ usuario, onSalir }) {
     : lineas.find(l => l.linea_id === sel);
 
   // Historial de cortes de hora de la línea (tramos del turno): si cambió de
-  // producto, "08:00–11:45 Jibia · Subproductos → 11:45–ahora Cojinoba moteada · HGT".
-  // Los tramos seguidos con el mismo producto se juntan en uno.
+  // producto, "Término de proceso 11:45 · Jibia · Subproductos → corte 11:45 ·
+  // Cojinoba moteada · HGT". Los tramos seguidos con el mismo producto se juntan.
   const textosTramo = (l) => {
     const out = [];
     for (const t of (monitor?.tramos || [])) {
@@ -1011,7 +1011,7 @@ export default function App({ usuario, onSalir }) {
       if (prev && prev.et === et) { prev.hasta = t.hasta; continue; }
       out.push({ ...t, et });
     }
-    return out.map(t => ({ ...t, txt: `${hhmm(t.desde)}${t.hasta ? `–${hhmm(t.hasta)}` : '–ahora'} ${t.et}`.trim() }));
+    return out;
   };
 
   // ---- datos del monitor (sólo lectura) ----
@@ -1023,7 +1023,7 @@ export default function App({ usuario, onSalir }) {
       nombre: nombreConProducto(l.nombre, l.producto),
       producto: l.producto || '',
       maquinas: l.maquinas,
-      cambios: tramos.length > 1 ? tramos.map(t => t.txt).join('  →  ') : '',
+      cambios: tramos.length > 1 ? tramos : null,
       estado: st.estado,
       causa: st.causa,
       origen: st.origen,
@@ -2222,12 +2222,15 @@ export default function App({ usuario, onSalir }) {
                   if (tr.length < 2) return null;
                   return (
                     <div className="lh-tramos" title="Historial de cortes de hora de la línea (hoy)">
-                      {tr.map((t) => (
-                        <span key={String(t.desde)} className={`lh-tramo ${t.hasta ? '' : 'on'}`}>
-                          <b>{hhmm(t.desde)}{t.hasta ? `–${hhmm(t.hasta)}` : '–ahora'}</b>
-                          {' '}{[t.especie, t.producto].filter(Boolean).join(' · ') || t.nombre}
-                        </span>
-                      ))}
+                      {tr.map((t, i) => {
+                        const esUlt = i === tr.length - 1;
+                        return (
+                          <span key={String(t.desde)} className={`lh-tramo ${esUlt ? 'on' : 'viejo'}`}>
+                            <b>{esUlt ? `corte ${hhmm(t.desde)}` : `Término ${t.hasta ? hhmm(t.hasta) : 'ahora'}`}</b>
+                            {' '}{t.et}
+                          </span>
+                        );
+                      })}
                     </div>
                   );
                 })()}
@@ -2359,7 +2362,34 @@ export default function App({ usuario, onSalir }) {
                   <div key={f.id} className={`mon-fila ${f.estado}`}>
                     <span className="mon-nombre">
                       {f.nombre}
-                      {f.cambios && <small className="mon-cambio">{f.cambios}</small>}
+                      {f.cambios && (
+                        <small className="mon-cambio">
+                          {f.cambios.map((t, i) => {
+                            const esUlt = i === f.cambios.length - 1;
+                            return (
+                              <span className="mon-tramo-wrap" key={String(t.desde)}>
+                                {!esUlt ? (
+                                  <>
+                                    <em className="mon-term">Término de proceso · {t.hasta ? hhmm(t.hasta) : 'ahora'}</em>
+                                    <span className="mon-tramo-viejo">
+                                      {t.et}
+                                      <b>{hhmm(t.desde)}–{t.hasta ? hhmm(t.hasta) : 'ahora'}</b>
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span className="mon-flecha">→</span>
+                                    <span className="mon-tramo-nuevo">
+                                      {t.et}
+                                      <b>corte {hhmm(t.desde)}</b>
+                                    </span>
+                                  </>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </small>
+                      )}
                     </span>
                     <span className="mon-pista"><i /></span>
                     <span className="mon-estado">

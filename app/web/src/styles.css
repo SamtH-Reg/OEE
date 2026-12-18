@@ -2271,3 +2271,18 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .line-head .lh-tramo b{font-size:12px;font-weight:650;color:var(--muted);letter-spacing:0}
 .line-head .lh-tramo.on{border-color:var(--accent);background:var(--accent-bg);color:var(--accent)}
 .line-head .lh-tramo.on b{color:var(--accent)}
+/* encabezado de término de proceso y tramo anterior en gris / nuevo con su hora de corte */
+.mon-cambio{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.mon-tramo-wrap{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mon-term{
+  font-style:normal;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;
+  color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 7px;
+}
+.mon-tramo-viejo{color:var(--muted)}
+.mon-tramo-viejo b{font-weight:600;color:var(--dim);margin-left:5px}
+.mon-tramo-nuevo{color:var(--ink);font-weight:650}
+.mon-tramo-nuevo b{font-weight:700;color:var(--accent);margin-left:6px}
+.mon-flecha{color:var(--dim)}
+.line-head .lh-tramo.viejo{color:var(--muted);background:#fff;border-color:var(--line)}
+.line-head .lh-tramo.viejo b{color:var(--muted);font-weight:700;letter-spacing:.3px;text-transform:uppercase;font-size:10.5px}
+.line-head .lh-tramo.on b{text-transform:uppercase;letter-spacing:.3px;font-size:10.5px}
