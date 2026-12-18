@@ -397,7 +397,11 @@ export default function Settings({ onClose, onTrama, onSaved, tabInicial, soloAr
   return (
     <div className="settings">
       <div className="set-head">
-        <h2>{soloArchivados ? 'Archivados' : 'Ajustes de planta'}</h2>
+        <div className="set-title">
+          <h2>{soloArchivados ? 'Archivados' : 'Ajustes de planta'}</h2>
+          <span>{soloArchivados ? 'Líneas y procesos que se cerraron' : 'Catálogos, procesos y usuarios de la planta'}</span>
+        </div>
+        <button className="x" onClick={onClose} aria-label="Cerrar">✕</button>
         <div className="tabs">
           {!soloArchivados && (<>
 
@@ -409,13 +413,7 @@ export default function Settings({ onClose, onTrama, onSaved, tabInicial, soloAr
           <button className={tab === 'usuarios' ? 'on' : ''} onClick={() => setTab('usuarios')}>Usuarios</button>
           <button className={tab === 'datos' ? 'on' : ''} onClick={() => setTab('datos')}>Datos</button>
           </>)}
-          {soloArchivados && (
-            <span className="set-hint" style={{ alignSelf: 'center' }}>
-              Los procesos que se cerraron quedan acá
-            </span>
-          )}
         </div>
-        <button className="x" onClick={onClose}>✕</button>
       </div>
 
       <div className="set-body">

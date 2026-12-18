@@ -2164,3 +2164,97 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .armado-novedades{color:#0C6B3F;font-weight:600}
 .nov-mas{font-style:normal;color:#0C6B3F;font-weight:700}
 .nov-menos{font-style:normal;color:#A82C2C;font-weight:700}
+
+/* ═══════════════════ rediseño: pestañas, botones visibles y lectura ═══════════════════ */
+
+/* barra superior: acciones con su nombre, no sólo icono */
+.gear.con-texto{
+  width:auto;min-width:0;padding:0 16px;display:inline-flex;align-items:center;gap:9px;
+  font:600 14px inherit;color:var(--ink);border-radius:13px;white-space:nowrap;
+}
+.gear.con-texto svg{width:22px;height:22px}
+.gear.con-texto:hover{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+@media (max-width:1220px){ .gear.con-texto span{display:none} .gear.con-texto{width:56px;padding:0} }
+
+/* panel del tablero: acciones del proceso siempre a la vista (sin menú oculto) */
+.proc-acciones{display:flex;gap:8px;flex-wrap:wrap;position:static}
+.proc-btn{
+  flex:1 1 auto;height:46px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;
+  gap:7px;border-radius:12px;border:1px solid var(--line2);background:var(--panel2);color:var(--ink);
+  font:600 13px inherit;cursor:pointer;white-space:nowrap;
+}
+.proc-btn:hover{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+
+/* ── Ajustes de planta: cabecera en dos filas y pestañas segmentadas ── */
+.set-head{
+  height:auto;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:16px 24px 14px;
+}
+.set-title{min-width:0}
+.set-title h2{margin:0;font-size:22px;letter-spacing:-.3px;line-height:1.2}
+.set-title span{display:block;margin-top:2px;font-size:12.5px;color:var(--muted)}
+.set-head .x{
+  margin-left:auto;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel2);color:var(--muted);font:700 16px inherit;cursor:pointer;
+}
+.set-head .x:hover{background:#E7EEF6;color:var(--ink)}
+.tabs{
+  order:3;flex:1 0 100%;width:auto!important;margin-left:0;display:flex;gap:4px;flex-wrap:nowrap;
+  background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:5px;
+  overflow-x:auto;scrollbar-width:thin;
+}
+.tabs button{
+  flex:0 0 auto;height:46px!important;min-height:46px;padding:0 20px;border-radius:10px;border:0;
+  background:transparent;font:600 14.5px inherit;color:var(--muted);white-space:nowrap;
+}
+.tabs button:hover{background:#E7EEF6;color:var(--ink)}
+.tabs button.on{background:var(--accent);color:#fff}
+
+/* ── Análisis: cabecera, filtros, pestañas y tarjetas ── */
+.analisis{padding:22px 26px 46px}
+.an-top{flex-wrap:wrap;gap:12px 18px;align-items:center;margin-bottom:16px}
+.an-top h1{font-size:26px}
+.an-kicker{color:var(--muted)}
+.an-acciones{flex-wrap:wrap;gap:8px}
+.an-acciones .ghost{height:44px;padding:0 16px;font-size:13.5px;border-radius:11px}
+.an-acciones .ghost:hover{background:var(--panel2);border-color:var(--accent);color:var(--accent)}
+.an-filtros{border-radius:16px;padding:14px 16px;gap:12px 16px;box-shadow:var(--shadow)}
+.an-filtros input,.an-filtros select{height:42px}
+.an-tabs{
+  display:flex;gap:4px;flex-wrap:nowrap;align-items:center;margin:0 0 16px;padding:5px;
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow);width:fit-content;max-width:100%;overflow-x:auto;
+}
+.an-tabs > button{
+  height:44px;padding:0 22px;border-radius:10px;border:0;background:transparent;
+  font:600 14.5px inherit;color:var(--muted);white-space:nowrap;flex:0 0 auto;
+}
+.an-tabs > button:hover{background:var(--panel2);color:var(--ink)}
+.an-tabs > button.on{background:var(--ink);color:#fff}
+.an-card{border-radius:18px;padding:18px 20px}
+.an-card > span{color:var(--accent)}
+.an-kpi{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.an-kpi b{font-size:24px}
+.an-sub{color:var(--accent)}
+
+/* cambios de proceso por línea: tramos como línea de tiempo */
+.pro-dia{margin-bottom:22px}
+.pro-dia-h{border-bottom:0;padding:0 0 4px;gap:10px}
+.pro-dia-h b{font-size:15px}
+.pro-dia-h small{
+  background:var(--panel);border:1px solid var(--line);border-radius:999px;
+  padding:2px 10px;font-size:11.5px;font-weight:600;
+}
+.pro-grupo{
+  border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;
+  background:var(--panel);padding:10px 14px;margin:0 0 8px;box-shadow:var(--shadow);
+}
+.pro-grupo-h{font-size:13px;font-weight:700;letter-spacing:.6px;color:var(--ink);margin-bottom:6px}
+.pro-tramo{padding:6px 0;gap:12px;font-size:13.5px;align-items:center;border-top:1px dashed var(--line)}
+.pro-tramo:first-child{border-top:0}
+.pro-horas{
+  display:inline-block;min-width:0;padding:3px 10px;border-radius:8px;font-size:12.5px;font-weight:650;
+  background:var(--panel2);border:1px solid var(--line);color:var(--ink);font-variant-numeric:tabular-nums;
+}
+.pro-prod{font-weight:650}
+.pro-tramo.abierto .pro-horas{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.pro-tramo.abierto .pro-prod{color:var(--accent)}

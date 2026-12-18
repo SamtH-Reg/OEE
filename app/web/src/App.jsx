@@ -2022,16 +2022,19 @@ export default function App({ usuario, onSalir }) {
           </button>
         )}
         {puedeSupervisar && (
-        <button className="gear" onClick={() => setAnalisis(true)} title="Análisis de paras" aria-label="Análisis">
+        <button className="gear con-texto" onClick={() => setAnalisis(true)} title="Análisis de paras" aria-label="Análisis">
           <svg viewBox="0 0 24 24"><path d="M4 20V11M9.5 20V5M15 20v-6M20.5 20V8" /></svg>
+          <span>Análisis</span>
         </button>
         )}
-        <button className="gear" onClick={() => location.reload()} title="Actualizar la app" aria-label="Actualizar">
+        <button className="gear con-texto" onClick={() => location.reload()} title="Actualizar la app" aria-label="Actualizar">
           <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" /></svg>
+          <span>Actualizar</span>
         </button>
         {esAdmin && (
-        <button className="gear" onClick={() => setAjustes(true)} title="Ajustes de planta" aria-label="Ajustes">
+        <button className="gear con-texto" onClick={() => setAjustes(true)} title="Ajustes de planta" aria-label="Ajustes">
           <svg viewBox="0 0 24 24">{ICONOS.engranaje && <path d={ICONOS.engranaje} />}</svg>
+          <span>Ajustes</span>
         </button>
         )}
 
@@ -2099,23 +2102,14 @@ export default function App({ usuario, onSalir }) {
                         title="Armar una línea nueva con sus equipos">
                   ＋ Línea
                 </button>
-                <div className="proc-mas">
-                  <button className={`proc-btn solo-icono ${menuProc ? 'on' : ''}`}
-                          onClick={() => setMenuProc(v => !v)} aria-expanded={menuProc}
-                          aria-label="Más acciones" title="Más acciones">
-                    ⋯
-                  </button>
-                  {menuProc && (
-                    <div className="proc-menu" onMouseLeave={() => setMenuProc(false)}>
-                      <button onClick={() => { setMenuProc(false); setArmado(true); }}>
-                        ⇩ Traer armado del día
-                      </button>
-                      <button onClick={() => { setMenuProc(false); setAjustes('archivados'); }}>
-                        🗄 Archivados
-                      </button>
-                    </div>
-                  )}
-                </div>
+                <button className="proc-btn" onClick={() => setArmado(true)}
+                        title="Traer el armado del día desde la asistencia">
+                  ⇩ Traer armado
+                </button>
+                <button className="proc-btn" onClick={() => setAjustes('archivados')}
+                        title="Líneas y procesos archivados">
+                  🗄 Archivados
+                </button>
               </div>
             )}
 
