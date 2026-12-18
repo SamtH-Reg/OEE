@@ -945,8 +945,13 @@ export default function App({ usuario, onSalir }) {
     // el corte abierto manda; si el turno ya se cerró, se toma el último corte y
     // el reloj se congela en su «hasta» (si no, el tiempo vuelve a 0)
     const ref = cortes.find(c => !c.hasta) || cortes[0];
-    const desde = ref?.desde || monitor?.turno?.creado_en;
-    if (!desde) return null;
+    const desdeCorte = ref?.desde || monitor?.turno?.creado_en;
+    if (!desdeCorte) return null;
+    // si la línea cambió de producto (tramo de corte de hora), su proceso actual
+    // empieza en la hora de ese corte
+    const trL = textosTramo(l);
+    const tv = trL.length ? trL[trL.length - 1] : null;
+    const desde = tv && new Date(tv.desde).getTime() > new Date(desdeCorte).getTime() ? tv.desde : desdeCorte;
     const ini = new Date(desde).getTime();
     const fin = ref?.hasta ? new Date(ref.hasta).getTime() : ahora;
     const total = Math.max(0, Math.round((fin - ini) / 60000));
@@ -961,7 +966,7 @@ export default function App({ usuario, onSalir }) {
     }
     const parada = Math.min(total, Math.round(paradaMs / 60000));
     return { total, parada, trabajo: Math.max(0, total - parada),
-             cerrado: Boolean(ref?.hasta), desde: ref?.desde || desde, hasta: ref?.hasta };
+             cerrado: Boolean(ref?.hasta), desde, hasta: ref?.hasta };
   }
 
   // Detener el proceso completo: la parada va sobre el cuello de la línea (o su
@@ -1018,12 +1023,13 @@ export default function App({ usuario, onSalir }) {
   const filasMonitor = lineasTurno.map(l => {
     const st = estadoLinea(l);
     const tramos = textosTramo(l);
+    const tv = tramos.length ? tramos[tramos.length - 1] : null;
     return {
       id: l.linea_id,
       nombre: nombreConProducto(l.nombre, l.producto),
       producto: l.producto || '',
       maquinas: l.maquinas,
-      cambios: tramos.length > 1 ? tramos : null,
+      inicio: tv ? tv.desde : null,
       estado: st.estado,
       causa: st.causa,
       origen: st.origen,
@@ -2217,23 +2223,6 @@ export default function App({ usuario, onSalir }) {
                     </em>
                   )}
                 </div>
-                {(() => {
-                  const tr = textosTramo(lineaActual);
-                  if (tr.length < 2) return null;
-                  return (
-                    <div className="lh-tramos" title="Historial de cortes de hora de la línea (hoy)">
-                      {tr.map((t, i) => {
-                        const esUlt = i === tr.length - 1;
-                        return (
-                          <span key={String(t.desde)} className={`lh-tramo ${esUlt ? 'on' : 'viejo'}`}>
-                            <b>{esUlt ? `corte ${hhmm(t.desde)}` : `Término ${t.hasta ? hhmm(t.hasta) : 'ahora'}`}</b>
-                            {' '}{t.et}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
                 <span>
                   {estadoLinea(lineaActual).estado === 'operando'
                     ? 'Línea operando'
@@ -2247,8 +2236,8 @@ export default function App({ usuario, onSalir }) {
                     <span className="ln-tiempos">
                       <b>{fmtMin(t.trabajo)} de trabajo</b>
                       <em>
-                        {hhmm(t.desde)} – {t.hasta ? hhmm(t.hasta) : 'en curso'} ·
-                        {' '}{fmtMin(t.total)} desde el corte · {fmtMin(t.parada)} en parada
+                        inicio {hhmm(t.desde)} · {t.hasta ? `terminó ${hhmm(t.hasta)}` : 'en curso'} ·
+                        {' '}{fmtMin(t.total)} trabajado · {fmtMin(t.parada)} en parada
                         {t.cerrado ? ' · proceso cerrado' : ''}
                       </em>
                     </span>
@@ -2342,6 +2331,31 @@ export default function App({ usuario, onSalir }) {
                 El orden es el flujo real: si se detiene una máquina marcada como cuello, la línea completa se detiene;
                 si no, se detiene lo que viene aguas abajo.
               </p>
+
+              {/* Procesos terminados de la línea (cortes de hora: cambio de producto) */}
+              {(() => {
+                const tr = textosTramo(lineaActual);
+                const cerr = tr.filter(t => t.hasta).map(t => ({
+                  ...t,
+                  min: Math.max(0, Math.round((new Date(t.hasta) - new Date(t.desde)) / 60000))
+                }));
+                if (!cerr.length) return null;
+                return (
+                  <div className="line-term">
+                    <div className="line-term-h">Procesos terminados hoy</div>
+                    <div className="line-term-lista">
+                      {cerr.map(t => (
+                        <div className="line-term-item" key={String(t.desde)}>
+                          <b>{t.et}</b>
+                          <span className="lt-dato">
+                            <em>corte {hhmm(t.hasta)}</em> · {hhmm(t.desde)}–{hhmm(t.hasta)} · {fmtMin(t.min)} trabajado
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </>
           ) : (
             <div className="monitor">
@@ -2360,43 +2374,13 @@ export default function App({ usuario, onSalir }) {
               <div className="mon-ahora">
                 {filasMonitor.map(f => (
                   <div key={f.id} className={`mon-fila ${f.estado}`}>
-                    <span className="mon-nombre">
-                      {f.nombre}
-                      {f.cambios && (
-                        <small className="mon-cambio">
-                          {f.cambios.map((t, i) => {
-                            const esUlt = i === f.cambios.length - 1;
-                            return (
-                              <span className="mon-tramo-wrap" key={String(t.desde)}>
-                                {!esUlt ? (
-                                  <>
-                                    <em className="mon-term">Término de proceso · {t.hasta ? hhmm(t.hasta) : 'ahora'}</em>
-                                    <span className="mon-tramo-viejo">
-                                      {t.et}
-                                      <b>{hhmm(t.desde)}–{t.hasta ? hhmm(t.hasta) : 'ahora'}</b>
-                                    </span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <span className="mon-flecha">→</span>
-                                    <span className="mon-tramo-nuevo">
-                                      {t.et}
-                                      <b>corte {hhmm(t.desde)}</b>
-                                    </span>
-                                  </>
-                                )}
-                              </span>
-                            );
-                          })}
-                        </small>
-                      )}
-                    </span>
+                    <span className="mon-nombre">{f.nombre}</span>
                     <span className="mon-pista"><i /></span>
                     <span className="mon-estado">
                       <b>{f.estado === 'operando' ? 'Operando' : f.estado === 'detenida' ? 'Parada total' : 'Parada parcial'}</b>
                       <small>
                         {f.estado === 'operando'
-                          ? `${f.maquinas} máquinas · ${fmtMin(f.trabajo || 0)} de trabajo`
+                          ? `${f.maquinas} máquinas${f.inicio ? ` · inicio ${hhmm(f.inicio)}` : ''} · ${fmtMin(f.trabajo || 0)} de trabajo`
                           : `${f.causa}${f.origen ? ` · ${f.origen}` : ''} · ${f.tiempo}`}
                       </small>
                     </span>
@@ -2406,6 +2390,34 @@ export default function App({ usuario, onSalir }) {
                   <div className="mon-vacio">No hay líneas en el turno. Elegilas en el panel de la izquierda.</div>
                 )}
               </div>
+
+              {/* Procesos terminados hoy: tramos con corte de hora (cambio de producto) */}
+              {(() => {
+                const cerr = (monitor?.tramos || []).filter(t => t.hasta).map(t => ({
+                  ...t,
+                  label: /^(EMPAQUE|SUBPRODUCTO)$/i.test(String(t.clave || '')) || /^LÍNEA/i.test(String(t.clave || ''))
+                    ? String(t.clave).toUpperCase() : `LÍNEA ${t.clave}`,
+                  et: [t.especie, t.producto].filter(Boolean).join(' · ') || t.nombre || '',
+                  min: Math.max(0, Math.round((new Date(t.hasta) - new Date(t.desde)) / 60000))
+                }));
+                if (!cerr.length) return null;
+                return (
+                  <div className="mon-terminados">
+                    <div className="mon-terminados-h">Procesos terminados hoy</div>
+                    <div className="mon-terminados-lista">
+                      {cerr.map(t => (
+                        <div className="mon-terminado" key={`${t.clave}-${t.desde}`}>
+                          <b>{t.label}</b>
+                          <span className="mt-et">{t.et}</span>
+                          <span className="mt-dato">
+                            corte <em>{hhmm(t.hasta)}</em> · {hhmm(t.desde)}–{hhmm(t.hasta)} · {fmtMin(t.min)} trabajado
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="mon-perdidas">
                 <div className="mon-card mon-total">

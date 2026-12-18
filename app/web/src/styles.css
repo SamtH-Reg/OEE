@@ -2286,3 +2286,27 @@ tr.totales td{border-top:2px solid var(--line2);font-weight:700}
 .line-head .lh-tramo.viejo{color:var(--muted);background:#fff;border-color:var(--line)}
 .line-head .lh-tramo.viejo b{color:var(--muted);font-weight:700;letter-spacing:.3px;text-transform:uppercase;font-size:10.5px}
 .line-head .lh-tramo.on b{text-transform:uppercase;letter-spacing:.3px;font-size:10.5px}
+
+/* procesos terminados del día (cortes de hora) en el monitor y en la línea */
+.mon-terminados{margin:16px 0 6px}
+.mon-terminados-h,.line-term-h{
+  font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);font-weight:700;margin-bottom:8px;
+}
+.mon-terminados-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.mon-terminado{
+  display:flex;flex-direction:column;gap:2px;background:var(--panel2);border:1px solid var(--line);
+  border-radius:12px;padding:10px 13px;color:var(--muted);
+}
+.mon-terminado b{font-size:13.5px;color:var(--ink)}
+.mon-terminado .mt-et{font-size:13px;color:var(--muted)}
+.mon-terminado .mt-dato{font-size:12px;color:var(--dim)}
+.mon-terminado em{font-style:normal;font-weight:700;color:var(--ink)}
+.line-term{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+.line-term-lista{display:flex;flex-wrap:wrap;gap:8px}
+.line-term-item{
+  display:flex;flex-direction:column;gap:2px;background:var(--panel2);border:1px solid var(--line);
+  border-radius:12px;padding:9px 13px;min-width:260px;
+}
+.line-term-item b{font-size:13.5px;color:var(--ink)}
+.line-term-item .lt-dato{font-size:12.5px;color:var(--muted)}
+.line-term-item em{font-style:normal;font-weight:700;color:var(--ink)}
