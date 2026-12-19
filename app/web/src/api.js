@@ -82,7 +82,8 @@ export const api = {
     req(`/api/lineas/${id}/funciones`, { method: 'PUT', body: JSON.stringify({ funciones }) }),
   asistencia: (fecha) => req('/api/asistencia' + (fecha ? `?fecha=${fecha}` : '')),
   cargarArmado: (lineas, maquinas, secciones, tramos, especie) =>
-    req('/api/lineas/armado', { method: 'PUT', body: JSON.stringify({ lineas, maquinas: maquinas || [], secciones: !!secciones, tramos: tramos || [], especie: especie || null }) }),
+    req('/api/lineas/armado', { method: 'PUT', signal: AbortSignal.timeout(90000),
+      body: JSON.stringify({ lineas, maquinas: maquinas || [], secciones: !!secciones, tramos: tramos || [], especie: especie || null }) }),
   copiarLinea: (id, b) => req(`/api/lineas/${id}/copiar`, { method: 'POST', body: JSON.stringify(b) }),
   eliminarLinea: (id) => req(`/api/lineas/${id}`, { method: 'DELETE' }),
   crearMaquina: (b) => req('/api/maquinas', { method: 'POST', body: JSON.stringify(b) }),

@@ -844,20 +844,64 @@ app.put('/api/lineas/armado', async (req, reply) => {
             espIds.push(await buscarEspecie(fn.especie));
             prodIds.push(buscarProducto(fn.producto));
           }
-          const ups = await q(`
-            insert into maquinas (area_id, codigo, nombre, nombre_corto, criticidad, activa,
-                                  personas_afectadas, especie_id, producto_id)
-            select $1, t.codigo, t.nombre, t.corto, 2, true, t.personas, t.esp, t.prod
-              from unnest($2::text[], $3::text[], $4::text[], $5::int[], $6::int[], $7::int[])
-                as t(codigo, nombre, corto, personas, esp, prod)
-            on conflict (codigo) do update
-               set nombre = excluded.nombre, nombre_corto = excluded.nombre_corto,
-                   personas_afectadas = excluded.personas_afectadas,
-                   especie_id = excluded.especie_id, producto_id = excluded.producto_id
-            returning id, codigo`, [area, codigos, nombres, cortos, gentes, espIds, prodIds]);
-          const idPorCodigo = new Map(ups.rows.map((r) => [r.codigo, r.id]));
+          // Si el nombre de una sección ya existe en el área en OTRA máquina (una
+          // sección vieja con el mismo rótulo, p. ej. la LÍNEA A · REINETA anterior a
+          // las claves), se adopta esa máquina: se le pone este código y se la saca de
+          // la otra línea. Si no, el insert choca contra unique (area_id, nombre).
+          const codMap = new Map();
+          const exCod = await q('select id, codigo, nombre from maquinas where codigo = any($1::text[])', [codigos]);
+          const infoCod = new Map(exCod.rows.map((r) => [r.codigo, { id: r.id, nombre: r.nombre }]));
+          for (const r of exCod.rows) codMap.set(r.codigo, r.id);
+          const exNom = await q('select id, codigo, nombre from maquinas where area_id = $1 and nombre = any($2::text[])',
+            [area, nombres]);
+          const porNombre = new Map(exNom.rows.map((r) => [r.nombre, r]));
+          const pendientes = [];
           for (let i = 0; i < codigos.length; i += 1) {
-            const mid = idPorCodigo.get(codigos[i]);
+            const ya = codMap.get(codigos[i]);
+            if (ya) {
+              // si el nombre nuevo ya lo usa otra máquina, se libera renombrando esa
+              const info = infoCod.get(codigos[i]);
+              const otra = porNombre.get(nombres[i]);
+              if (info && info.nombre !== nombres[i] && otra && otra.id !== ya) {
+                await q(`update maquinas set nombre = left(nombre, 105) || ' (anterior)' where id = $1`, [otra.id]);
+                porNombre.delete(nombres[i]);
+              }
+              pendientes.push(i);
+              continue;
+            }
+            const otra = porNombre.get(nombres[i]);
+            if (otra && otra.codigo !== codigos[i]) {
+              await q(`update maquinas set codigo = $2, nombre_corto = $3, criticidad = 2, activa = true,
+                                              personas_afectadas = $4, especie_id = $5, producto_id = $6
+                          where id = $1`, [otra.id, codigos[i], cortos[i], gentes[i], espIds[i], prodIds[i]]);
+              await q('delete from linea_maquinas where maquina_id = $1 and linea_id <> $2', [otra.id, id]);
+              await q(`delete from linea_conexiones where linea_id <> $2
+                          and (desde_maquina_id = $1 or hasta_maquina_id = $1)`, [otra.id, id]);
+              codMap.set(codigos[i], otra.id);
+              porNombre.delete(nombres[i]);
+            } else {
+              pendientes.push(i);
+            }
+          }
+          if (pendientes.length) {
+            const ups = await q(`
+              insert into maquinas (area_id, codigo, nombre, nombre_corto, criticidad, activa,
+                                    personas_afectadas, especie_id, producto_id)
+              select $1, t.codigo, t.nombre, t.corto, 2, true, t.personas, t.esp, t.prod
+                from unnest($2::text[], $3::text[], $4::text[], $5::int[], $6::int[], $7::int[])
+                  as t(codigo, nombre, corto, personas, esp, prod)
+              on conflict (codigo) do update
+                 set nombre = excluded.nombre, nombre_corto = excluded.nombre_corto,
+                     personas_afectadas = excluded.personas_afectadas,
+                     especie_id = excluded.especie_id, producto_id = excluded.producto_id
+              returning id, codigo`,
+              [area, pendientes.map((i) => codigos[i]), pendientes.map((i) => nombres[i]),
+               pendientes.map((i) => cortos[i]), pendientes.map((i) => gentes[i]),
+               pendientes.map((i) => espIds[i]), pendientes.map((i) => prodIds[i])]);
+            for (const r of ups.rows) codMap.set(r.codigo, r.id);
+          }
+          for (let i = 0; i < codigos.length; i += 1) {
+            const mid = codMap.get(codigos[i]);
             if (mid) seccionIds.push({ id: mid, nombre: lista[i].nombre });
           }
         }
